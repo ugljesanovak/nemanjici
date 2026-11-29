@@ -16,6 +16,7 @@ const APP_FILES = [
   'css/style.css',
   'js/data.js',
   'js/quiz.js',
+  'js/bonus.js',
   'js/app.js',
   'icons/icon.svg',
   'icons/icon-192.png',

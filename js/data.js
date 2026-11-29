@@ -387,7 +387,14 @@ var IMAGE_CREDITS = {
   'manastiri/gradac': { author: 'M.radosavljevic', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Manastir_Gradac_kod_Ra%C5%A1ke_2.jpg' },
   'manastiri/ljeviska': { author: 'Photo Balkan', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Our_Lady_of_Ljevi%C5%A1,_Prizren,_2010._View_from_clock_tower.jpg' },
   'manastiri/arilje': { author: 'BrankaVV', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', page: 'https://commons.wikimedia.org/wiki/File:Crkva_Svetog_Ahilija_u_Arilju_(4).jpg' },
-  'manastiri/banjska': { author: 'Konstantin Novakovic', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Banjska_Monastery,_2012.jpg' }
+  'manastiri/banjska': { author: 'Konstantin Novakovic', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Banjska_Monastery,_2012.jpg' },
+  'srednji-vek/aja-sofija': { label: 'Аја Софија', author: 'Arild Vågen', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Hagia_Sophia_Mars_2013.jpg' },
+  'srednji-vek/justinijan': { label: 'Јустинијан (мозаик у Равени)', author: 'непознати мајстор из 6. века', license: PD, page: 'https://commons.wikimedia.org/wiki/File:Meister_von_San_Vitale_in_Ravenna_003.jpg' },
+  'srednji-vek/karlo-veliki': { label: 'Карло Велики', author: 'Албрехт Дирер', license: PD, page: 'https://commons.wikimedia.org/wiki/File:Albrecht_D%C3%BCrer_-_Emperor_Charlemagne.jpg' },
+  'srednji-vek/miroslavljevo-jevandjelje': { label: 'Мирослављево јеванђеље', author: 'непознати писар из 12. века', license: PD, page: 'https://commons.wikimedia.org/wiki/File:Miroslav%27s_Gospel_002.jpg' },
+  'srednji-vek/glagoljica': { label: 'Глагољица (Кијевски листићи)', author: 'непознати писар', license: PD, page: 'https://commons.wikimedia.org/wiki/File:Kiev_Missal_1.jpg' },
+  'srednji-vek/notr-dam': { label: 'Богородичина црква у Паризу', author: 'P e z i', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Notre-Dame_de_Paris_2013-07-24.jpg' },
+  'srednji-vek/kordoba': { label: 'Џамија у Кордоби', author: 'Emarinizquierdo', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Arcos_Mezquita_de_C%C3%B3rdoba.jpg' }
 };
 
 if (typeof module !== 'undefined') {

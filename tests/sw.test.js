@@ -73,7 +73,7 @@ test('installing the service worker saves every file the game needs, including a
   const expected = ['./', 'index.html', 'manifest.webmanifest',
     ...['css', 'js', 'icons', 'images'].flatMap(filesOnDisk)].sort();
   assert.deepEqual(saved, expected);
-  assert.equal(saved.filter((file) => file.startsWith('images/')).length, 23);
+  assert.equal(saved.filter((file) => file.startsWith('images/')).length, 30);
 });
 
 test('online requests use and save the newest file; offline requests and page reloads use the saved copy', async () => {

@@ -76,6 +76,14 @@ h1, h2, h3 { line-height: 1.2; }
 .btn-secondary:hover { background: #f8ebc6; }
 .btn-link { background: none; color: var(--muted); text-decoration: underline; font-weight: 400; }
 .btn-big { font-size: 1.25rem; padding: 16px 32px; }
+.btn-bonus {
+  background: linear-gradient(135deg, #f6d77a, var(--gold));
+  color: var(--ink);
+  box-shadow: 0 3px 0 #9c7520;
+}
+.btn-bonus:hover { background: linear-gradient(135deg, #f9e29a, #d6a93c); }
+.bonus-hint { margin: -4px 0 4px; max-width: 360px; text-align: center; color: var(--muted); font-size: 0.9rem; }
+[hidden] { display: none !important; }
 
 .btn-icon {
   font: inherit;
@@ -147,6 +155,7 @@ h1, h2, h3 { line-height: 1.2; }
 .q-text { font-size: 1.35rem; margin: 16px 0; }
 
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.options.long { grid-template-columns: 1fr; }
 .option {
   font: inherit;
   color: var(--ink);

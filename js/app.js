@@ -7,7 +7,8 @@
   const CREDITS = window.IMAGE_CREDITS;
   const RULERS = window.RULER_ORDER;
   const Quiz = window.Quiz;
-  const BEST_KEY = 'nemanjici-best';
+  const Bonus = window.Bonus;
+  const BEST_KEYS = { main: 'nemanjici-best', bonus: 'nemanjici-bonus-best' };
 
   const $ = (id) => document.getElementById(id);
 
@@ -45,18 +46,18 @@
     );
   }
 
-  function readBest() {
+  function readBest(mode) {
     try {
-      const v = parseInt(localStorage.getItem(BEST_KEY), 10);
+      const v = parseInt(localStorage.getItem(BEST_KEYS[mode]), 10);
       return Number.isFinite(v) ? v : null;
     } catch (e) {
       return null;
     }
   }
 
-  function writeBest(v) {
+  function writeBest(mode, v) {
     try {
-      localStorage.setItem(BEST_KEY, String(v));
+      localStorage.setItem(BEST_KEYS[mode], String(v));
     } catch (e) { /* localStorage није доступан */ }
   }
 
@@ -92,24 +93,30 @@
   });
 
   function renderHome() {
-    const best = readBest();
+    const best = readBest('main');
+    const bonusBest = readBest('bonus');
     const node = $('best-score');
-    node.hidden = best === null;
-    if (best !== null) node.textContent = `🏅 Твој најбољи резултат: ${best}/10`;
+    node.hidden = best === null && bonusBest === null;
+    node.textContent = [
+      best !== null ? `🏅 Твој најбољи резултат: ${best}/10` : '',
+      bonusBest !== null ? `⭐ Бонус питања: ${bonusBest}/10` : ''
+    ].filter(Boolean).join(' · ');
   }
 
   // ---------- Игра ----------
 
-  const state = { questions: [], index: 0, score: 0, answered: false, wrong: [] };
+  const state = { mode: 'main', questions: [], index: 0, score: 0, answered: false, wrong: [] };
+  const labelsFor = (mode) => (mode === 'bonus' ? Bonus : Quiz).CATEGORY_LABELS;
 
-  function startGame() {
+  function startGame(mode) {
     try {
-      state.questions = Quiz.generateGame();
+      state.questions = mode === 'bonus' ? Bonus.generateBonusRound() : Quiz.generateGame();
     } catch (error) {
       console.error('Неуспешно покретање квиза:', error);
       window.alert('Игра не може да се покрене јер нема довољно исправних питања. Провери податке о питањима.');
       return;
     }
+    state.mode = mode;
     state.index = 0;
     state.score = 0;
     state.wrong = [];
@@ -125,11 +132,11 @@
     const total = state.questions.length;
     state.answered = false;
 
-    $('q-number').textContent = `Питање ${state.index + 1}/${total}`;
+    $('q-number').textContent = `${state.mode === 'bonus' ? '⭐ Бонус' : 'Питање'} ${state.index + 1}/${total}`;
     $('q-score').textContent = `⭐ ${state.score}`;
     $('q-progress').style.width = `${(state.index / total) * 100}%`;
 
-    const cat = Quiz.CATEGORY_LABELS[q.category];
+    const cat = labelsFor(state.mode)[q.category];
     $('q-category').textContent = `${cat.icon} ${cat.label}`;
 
     const fig = $('q-figure');
@@ -144,6 +151,8 @@
     $('q-text').textContent = q.text;
 
     const opts = $('q-options');
+    // Дугачки одговори (реченице, низови догађаја) лакше се читају један испод другог.
+    opts.classList.toggle('long', q.options.some((o) => o.length > 34));
     opts.replaceChildren(...q.options.map((o, i) =>
       el('button', { class: 'option', 'data-index': i, onclick: () => answer(i) },
         el('span', { class: 'key', 'aria-hidden': 'true' }, String(i + 1)),
@@ -210,28 +219,40 @@
     return '💪 Не одустај! Погледај „Упознај Немањиће“ и покушај поново.';
   }
 
+  function bonusEndMessage(pct) {
+    if (pct === 1) return '🏆 Савршено! Такмичење може да почне!';
+    if (pct >= 0.8) return '🎉 Одлично! Средњи век ти добро иде!';
+    if (pct >= 0.6) return '👏 Врло добро! Још мало вежбе и биће савршено.';
+    if (pct >= 0.4) return '🙂 Добро је! Прочитај објашњења испод и пробај нову рунду.';
+    return '💪 Не одустај! Свака нова рунда доноси нова питања.';
+  }
+
   function endGame() {
     const total = state.questions.length;
     const score = state.score;
+    const bonus = state.mode === 'bonus';
     go('end');
 
+    $('end-title').textContent = bonus ? 'Крај бонус рунде!' : 'Крај игре!';
+    $('end-menu-main').hidden = bonus;
+    $('end-menu-bonus').hidden = !bonus;
     $('end-score').textContent = score;
     $('end-total').textContent = total;
-    $('end-message').textContent = endMessage(score / total);
+    $('end-message').textContent = (bonus ? bonusEndMessage : endMessage)(score / total);
 
     const filled = Math.floor((score / total) * 5);
     $('end-stars').replaceChildren(...Array.from({ length: 5 }, (_, i) =>
       el('span', { class: i < filled ? '' : 'off', style: `animation-delay:${i * 0.12}s` }, '⭐')));
 
-    const best = readBest();
+    const best = readBest(state.mode);
     const record = $('end-record');
     record.hidden = false;
     if (best === null || score > best) {
-      writeBest(score);
+      writeBest(state.mode, score);
       record.textContent = best === null ? '' : '🌟 Нови рекорд!';
       record.hidden = best === null;
     } else {
-      record.textContent = `Твој најбољи резултат: ${best}/10`;
+      record.textContent = `Твој најбољи резултат${bonus ? ' у бонус питањима' : ''}: ${best}/10`;
     }
 
     const review = $('end-review');
@@ -361,6 +382,7 @@
     const labels = {};
     Object.values(P).forEach((p) => { if (p.image) labels[p.image] = p.name; });
     Object.values(M).forEach((m) => { if (m.image) labels[m.image] = m.name; });
+    Object.entries(CREDITS).forEach(([key, c]) => { if (c.label) labels[key] = c.label; });
     $('credits-list').replaceChildren(...Object.keys(CREDITS).map((key) =>
       el('li', null,
         el('img', { src: imgSrc(key), alt: '', loading: 'lazy' }),
@@ -371,7 +393,8 @@
   // ---------- Догађаји ----------
 
   const ACTIONS = {
-    start: startGame,
+    start: () => startGame('main'),
+    bonus: () => startGame('bonus'),
     learn: openLearn,
     credits: openCredits,
     home: () => go('home'),
