@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="sr-Cyrl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Немањићи – квиз</title>
+  <meta name="description" content="Квиз за децу о владарима из династије Немањића: титуле, рођење, очеви, задужбине и родбина.">
+  <meta name="theme-color" content="#7a1c1c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Немањићи">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="app">
+
+    <!-- Почетни екран -->
+    <section id="screen-home" class="screen active" aria-labelledby="home-title">
+      <div class="hero">
+        <div class="crown" aria-hidden="true">👑</div>
+        <h1 id="home-title">Немањићи</h1>
+        <p class="subtitle">Квиз о српским владарима и њиховим задужбинама</p>
+      </div>
+      <div class="card intro">
+        <p>У свакој игри добијаш <strong>10 питања</strong> о владарима из династије Немањића:
+          када су владали, када су рођени, ко су им били очеви, које су задужбине подигли и како су били у сродству.
+          Неке ћеш морати да препознаш на фрескама и фотографијама!</p>
+        <p id="best-score" class="best" hidden></p>
+        <p id="offline-ready" class="offline-ready" hidden>✈️ Игра је сачувана на овом уређају и ради и без интернета.</p>
+      </div>
+      <div class="menu">
+        <button class="btn btn-primary btn-big" data-action="start">▶ Почни игру</button>
+        <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
+        <button class="btn btn-link" data-action="credits">Извори и аутори слика</button>
+      </div>
+    </section>
+
+    <!-- Екран са питањем -->
+    <section id="screen-quiz" class="screen" aria-label="Питање">
+      <div class="quiz-top">
+        <button class="btn-icon" data-action="quit" title="Прекини игру" aria-label="Прекини игру">✕</button>
+        <div class="progress-wrap">
+          <div class="progress-text"><span id="q-number">Питање 1/10</span><span id="q-score">⭐ 0</span></div>
+          <div class="progress"><div id="q-progress" class="progress-bar"></div></div>
+        </div>
+      </div>
+      <div class="card question-card">
+        <div id="q-category" class="chip"></div>
+        <figure id="q-figure" class="q-figure" hidden>
+          <img id="q-image" alt="Слика уз питање">
+          <figcaption id="q-credit" class="credit"></figcaption>
+        </figure>
+        <h2 id="q-text" class="q-text"></h2>
+        <div id="q-options" class="options"></div>
+        <div id="q-feedback" class="feedback" hidden aria-live="polite">
+          <p id="q-verdict" class="verdict"></p>
+          <div class="explain">
+            <img id="q-explain-img" class="explain-img" alt="" hidden>
+            <p id="q-explanation"></p>
+          </div>
+          <button id="q-next" class="btn btn-primary" data-action="next">Следеће питање →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Крај игре -->
+    <section id="screen-end" class="screen" aria-labelledby="end-title">
+      <div class="card result-card">
+        <h2 id="end-title">Крај игре!</h2>
+        <div id="end-stars" class="stars" aria-hidden="true"></div>
+        <p class="score-big"><span id="end-score">0</span> / <span id="end-total">10</span></p>
+        <p id="end-message" class="end-message"></p>
+        <p id="end-record" class="record" hidden></p>
+      </div>
+      <div class="menu">
+        <button class="btn btn-primary btn-big" data-action="start">🔄 Играј поново</button>
+        <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
+        <button class="btn btn-link" data-action="home">🏠 Почетна</button>
+      </div>
+      <div id="end-review" class="review" hidden>
+        <h3>Хајде да поновимо оно што није било тачно</h3>
+        <ol id="end-review-list"></ol>
+      </div>
+    </section>
+
+    <!-- Упознај Немањиће -->
+    <section id="screen-learn" class="screen" aria-labelledby="learn-title">
+      <div class="page-head">
+        <button class="btn-icon" data-action="home" title="Почетна" aria-label="Почетна">←</button>
+        <h2 id="learn-title">Упознај Немањиће</h2>
+      </div>
+      <nav class="tabs" aria-label="Одељци">
+        <button class="tab active" data-tab="tree">🌳 Стабло</button>
+        <button class="tab" data-tab="rulers">👑 Владари</button>
+        <button class="tab" data-tab="monasteries">⛪ Задужбине</button>
+      </nav>
+      <div id="tab-tree" class="tab-panel active">
+        <p class="hint">Бројеви у круговима показују редослед владара. Додирни име да видиш више.</p>
+        <div id="family-tree" class="tree"></div>
+      </div>
+      <div id="tab-rulers" class="tab-panel"></div>
+      <div id="tab-monasteries" class="tab-panel"></div>
+      <div class="menu">
+        <button class="btn btn-primary" data-action="start">▶ Почни игру</button>
+      </div>
+    </section>
+
+    <!-- Извори -->
+    <section id="screen-credits" class="screen" aria-labelledby="credits-title">
+      <div class="page-head">
+        <button class="btn-icon" data-action="home" title="Почетна" aria-label="Почетна">←</button>
+        <h2 id="credits-title">Извори и аутори слика</h2>
+      </div>
+      <div class="card">
+        <p>Подаци о владарима и задужбинама преузети су са <a href="https://sr.wikipedia.org/wiki/Немањићи" target="_blank" rel="noopener">српске Википедије</a>.
+          Где се извори не слажу око године, наведена је приближна година (нпр. „око 1260.“).</p>
+        <p>Слике су са <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a> и Википедије.
+          Фреске као историјска дела су у јавном власништву; за њихове фотографије и фотографије задужбина важе лиценце наведене испод.
+          Слике су преузете у умањеној резолуцији.</p>
+      </div>
+      <ul id="credits-list" class="credits-list"></ul>
+    </section>
+
+  </main>
+
+  <script src="js/data.js"></script>
+  <script src="js/quiz.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
