@@ -58,7 +58,7 @@ function checkQuestion(q, labels) {
     texts.push(...q.columns, ...q.rows.map((r) => r.label));
   } else if (kind === 'slots') {
     assert.ok(['pairs', 'timeline', 'order', 'table'].includes(q.layout), id);
-    assert.ok(q.slots.length >= 3 && q.slots.length <= 5, id);
+    assert.ok(q.slots.length >= 3 && q.slots.length <= (q.layout === 'table' ? 8 : 5), id);
     assert.ok(unique(q.slots.map((s) => s.label)), id);
     // Сваки понуђени појам је другачији, а сваки тачан одговор је међу понуђенима.
     assert.ok(unique(q.bank), id);
@@ -78,6 +78,12 @@ function checkQuestion(q, labels) {
       assert.ok(q.headers.length >= 2, id);
       assert.ok(q.cells.every((row) => row.length === q.headers.length), id);
       assert.equal(q.cells.flat().filter((c) => c === null).length, q.slots.length, id);
+      // У табели са три колоне у сваком реду види се једно поље, а свака колона се бар негде попуњава.
+      if (q.headers.length >= 3) {
+        assert.ok(q.cells.every((row) => row.filter((c) => c !== null).length === 1), id);
+        q.headers.forEach((_, col) => assert.ok(q.cells.some((row) => row[col] === null), `${id}: колона ${col}`));
+        q.headers.forEach((_, col) => assert.ok(q.cells.some((row) => row[col] !== null), `${id}: колона ${col}`));
+      }
       texts.push(...q.headers, ...q.cells.flat().filter((c) => c !== null));
     }
     texts.push(...q.bank, ...q.slots.map((s) => s.label));

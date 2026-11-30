@@ -717,39 +717,26 @@
   }
 
   // ---------- 10. Попуни табелу ----------
-  // У сваком реду је празно једно насумично поље (празно поље је низ са тачним одговором).
-  function blankOne(rows) {
-    return rows.map((cells) => {
-      const i = Math.floor(Math.random() * cells.length);
-      return cells.map((c, j) => (j === i ? [c] : c));
-    });
-  }
-
+  // У сваком реду види се само једно поље, у различитим колонама, а остала се попуњавају
+  // (празно поље је низ са тачним одговором).
   const blanksOf = (rows) => rows.flatMap((r) => r.filter(Array.isArray).map((c) => c[0]));
 
-  // Чињенице табеле: у сваком реду проверава се празно поље, а види се оно што пише у осталим.
+  // Чињенице табеле: проверава се оно што је у празним пољима, а види се оно што пише у осталим.
   // facts[i][j] је чињеница j-те колоне i-тог реда. Прва колона само каже о коме је ред, па кад
   // је она празна, проверавају се све чињенице тог реда, а не открива се ниједна.
   function tableFacts(rows, facts) {
     const asks = [];
     const shows = [];
-    rows.forEach((row, i) => {
-      const blank = row.findIndex(Array.isArray);
-      const visible = facts[i].filter((f, j) => f && j !== blank);
-      if (blank === 0) {
-        asks.push(...visible);
-      } else {
-        asks.push(facts[i][blank]);
-        shows.push(...visible);
-      }
-    });
+    rows.forEach((row, i) => facts[i].forEach((f, j) => {
+      if (f) (Array.isArray(row[0]) || Array.isArray(row[j]) ? asks : shows).push(f);
+    }));
     return { asks, shows };
   }
 
   // Два понуђена појма вишка, исте врсте као нека од празних поља; makers[колона]() прави један.
   function extrasFor(rows, makers) {
-    const taken = new Set(blanksOf(rows));
-    const cols = shuffle(rows.map((r) => r.findIndex(Array.isArray)));
+    const taken = new Set(rows.flat().map((c) => (Array.isArray(c) ? c[0] : c)));
+    const cols = shuffle(rows.flatMap((r) => r.map((c, j) => (Array.isArray(c) ? j : -1)).filter((j) => j >= 0)));
     const out = [];
     for (let i = 0; out.length < 2 && i < 20; i++) {
       const value = makers[cols[i % cols.length]]();
@@ -758,24 +745,60 @@
     return out;
   }
 
+  // Да ли се сваки ред може попунити само на један начин: једино тачни појмови из понуде
+  // (сваки појам једном) дају истинит ред.
+  function onlyOneWay(rows, bank, rowIsTrue) {
+    return rows.every((row) => {
+      const blanks = row.map((c, j) => (Array.isArray(c) ? j : -1)).filter((j) => j >= 0);
+      let ways = 0;
+      const fill = (k, cells) => {
+        if (k === blanks.length) {
+          if (rowIsTrue(cells)) ways++;
+          return;
+        }
+        bank.forEach((item) => {
+          if (cells.includes(item)) return;
+          const next = cells.slice();
+          next[blanks[k]] = item;
+          fill(k + 1, next);
+        });
+      };
+      fill(0, row.map((c) => (Array.isArray(c) ? null : c)));
+      return ways === 1;
+    });
+  }
+
+  // Табела од целих редова `full`: у сваком реду остаје видљиво једно поље. Пробају се разни
+  // распореди и појмови вишка док табела не буде могла да се попуни само на један начин.
+  function fillTable(full, makers, rowIsTrue) {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const rows = Tasks.showOnePerRow(full);
+      const answers = blanksOf(rows);
+      if (new Set(answers).size !== answers.length) continue;
+      const extra = extrasFor(rows, makers);
+      if (onlyOneWay(rows, answers.concat(extra), rowIsTrue)) return { rows, extra };
+    }
+    return null;
+  }
+
   function tabelaQuestions() {
     const leftover = (extra) => ` Вишак: ${extra.map((e) => e.replace(/\.$/, '')).join(', ')}.`;
+    const monastery = new Map(Object.keys(M).map((x) => [M[x].name, x]));
+    const person = new Map(Object.keys(P).map((id) => [P[id].name, id]));
     return [].concat(
       variants(3, () => {
         const ms = fourBuilders();
-        const rows = blankOne(ms.map((x) => [M[x].name, name(M[x].ktitor[0]), M[x].built]));
         const otherM = Object.keys(M).filter((x) => !ms.includes(x));
-        const extra = extrasFor(rows, [
+        const table = fillTable(ms.map((x) => [M[x].name, name(M[x].ktitor[0]), M[x].built]), [
           () => M[pick(otherM)].name,
           () => name(pick(notBuilders(ms))),
           () => M[pick(otherM)].built
-        ]);
-        const facts = tableFacts(rows, ms.map((x) => [null, F.ktitor(x), F.godina(x)]));
-        // Ктитор уз годину градње открива и отприлике када је владао.
-        rows.forEach((row, i) => Array.isArray(row[0]) && facts.shows.push(F.vek(M[ms[i]].ktitor[0])));
+        ], ([m, k, built]) => monastery.has(m) && M[monastery.get(m)].ktitor.includes(person.get(k)) && M[monastery.get(m)].built === built);
+        if (!table) return null;
+        const { rows, extra } = table;
         return Tasks.makeTable(task({
           id: 'tabela-zad-' + ms.join('-'), category: 'tabela', subjects: ms.concat(ms.map((x) => M[x].ktitor[0])),
-          ...facts,
+          ...tableFacts(rows, ms.map((x) => [null, F.ktitor(x), F.godina(x)])),
           text: 'Попуни табелу о задужбинама Немањића.',
           explanation: ms.map((x) => `${M[x].name} – ${name(M[x].ktitor[0])}, ${year(x)}`).join('; ') + '.' + leftover(extra)
         }), ['Задужбина', 'Ктитор', 'Подигнута'], rows, extra);
@@ -786,13 +809,14 @@
           if (ids.length < 4 && !ids.some((x) => P[x].father === P[id].father)) ids.push(id);
         });
         ids.sort(byPerson);
-        const rows = blankOne(ids.map((id) => [name(id), name(P[id].father), span(id)]));
-        const answers = blanksOf(rows);
-        if (new Set(answers).size !== answers.length) return null;
         const shown = Array.from(new Set(ids.concat(ids.map((id) => P[id].father))));
         const otherP = PEOPLE.filter((x) => !shown.includes(x));
         const otherR = RULERS.filter((x) => !ids.includes(x));
-        const extra = extrasFor(rows, [() => name(pick(otherP)), () => name(pick(otherP)), () => span(pick(otherR))]);
+        const table = fillTable(ids.map((id) => [name(id), name(P[id].father), span(id)]),
+          [() => name(pick(otherP)), () => name(pick(otherP)), () => span(pick(otherR))],
+          ([r, f, s]) => RULERS.includes(person.get(r)) && P[person.get(r)].father === person.get(f) && span(person.get(r)) === s);
+        if (!table) return null;
+        const { rows, extra } = table;
         return Tasks.makeTable(task({
           id: 'tabela-otac-' + ids.join('-'), category: 'tabela', subjects: shown,
           ...tableFacts(rows, ids.map((id) => [null, F.otac(id), F.vlada(id)])),

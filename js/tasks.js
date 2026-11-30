@@ -60,15 +60,24 @@
   }
 
   // Празно поље у табели је низ са тачним одговором: ['Јустинијан', ['Византија'], '6. век'].
+  // Ознака празног поља наводи видљива поља реда са називом колоне: „Држава (Владар: Јустинијан)“.
   function makeTable(base, headers, rows, extra) {
     const pairs = [];
     const cells = rows.map((row) => row.map((cell, col) => {
       if (!Array.isArray(cell)) return cell;
-      const known = row.filter((c) => !Array.isArray(c));
+      const known = row.map((c, j) => (Array.isArray(c) ? null : `${headers[j]}: ${c}`)).filter(Boolean);
       pairs.push([`${headers[col]} (${known.join(', ')})`, cell[0]]);
       return null;
     }));
     return Object.assign(makeSlots(base, 'table', pairs, extra), { headers: headers.slice(), cells });
+  }
+
+  // У сваком реду остаје видљиво једно поље, а остала постају празна. Видљива поља су у
+  // различитим колонама, па кад има бар онолико редова колико колона, свака колона се и попуњава.
+  function showOnePerRow(rows) {
+    const columns = shuffle(rows[0].map((_, j) => j));
+    const shown = shuffle(rows.map((_, i) => columns[i % columns.length]));
+    return rows.map((row, i) => row.map((cell, j) => (j === shown[i] ? cell : [cell])));
   }
 
   // unit: 'година' (1217.), 'век' (13. век) или 'број' (162); also: други прихватљиви одговори.
@@ -298,7 +307,7 @@
   }
 
   const api = {
-    shuffle, kindOf, TASK_LABELS, makeMulti, makeGrid, makeSlots, makeTable, makeInput,
+    shuffle, kindOf, TASK_LABELS, makeMulti, makeGrid, makeSlots, makeTable, showOnePerRow, makeInput,
     normalizeAnswer, grade, formatScore, visibleText, numericAnswer, reveals, pickRound
   };
   if (typeof module !== 'undefined') module.exports = api;

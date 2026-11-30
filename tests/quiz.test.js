@@ -203,7 +203,7 @@ test('ordering, timeline and matching tasks agree with the data', (t) => {
   }
 });
 
-test('every blank in a table has exactly one fitting item among the offered ones', (t) => {
+test('every table row can be filled in only one way with the offered items', (t) => {
   useSeededRandom(t, 1321);
   // Да ли је ред табеле тачан: [задужбина, ктитор, година] или [владар, отац, владавина].
   const rowIsTrue = (q, [a, b, c]) => {
@@ -214,18 +214,41 @@ test('every blank in a table has exactly one fitting item among the offered ones
     const id = person.get(a);
     return Boolean(id) && P[id].father === person.get(b) && P[id].titles.length > 0 && span(id) === c;
   };
-  // Задужбина вишка која би одговарала празном пољу ретко се појави, па се пробају многе табеле.
+  // Све попуне празних поља реда различитим понуђеним појмовима после којих је ред тачан.
+  const fillings = (q, row) => {
+    const blanks = row.map((cell, col) => (cell === null ? col : -1)).filter((col) => col >= 0);
+    const out = [];
+    const fill = (k, cells, used) => {
+      if (k === blanks.length) {
+        if (rowIsTrue(q, cells)) out.push(used);
+        return;
+      }
+      for (const item of q.bank) {
+        if (used.includes(item)) continue;
+        const next = cells.slice();
+        next[blanks[k]] = item;
+        fill(k + 1, next, used.concat([item]));
+      }
+    };
+    fill(0, row, []);
+    return out;
+  };
+  // Појам вишка који би одговарао неком реду ретко се појави, па се пробају многе табеле.
+  const layouts = new Set();
   for (let round = 0; round < 300; round++) {
     for (const q of Quiz.allQuestions().filter((x) => x.category === 'tabela')) {
-      const blanks = [];
-      q.cells.forEach((row, r) => row.forEach((cell, col) => cell === null && blanks.push([r, col])));
-      assert.equal(blanks.length, q.slots.length, q.id);
-      blanks.forEach(([r, col], i) => {
-        const fits = q.bank.filter((item) => rowIsTrue(q, q.cells[r].map((cell, j) => (j === col ? item : cell))));
-        assert.deepEqual(fits, [q.slots[i].answer], `${q.id}: ${q.slots[i].label}`);
+      let slot = 0;
+      q.cells.forEach((row, r) => {
+        const blanks = row.filter((cell) => cell === null).length;
+        const expected = q.slots.slice(slot, slot + blanks).map((s) => s.answer);
+        slot += blanks;
+        assert.deepEqual(fillings(q, row), [expected], `${q.id}: ред ${r + 1}`);
       });
+      assert.equal(slot, q.slots.length, q.id);
+      layouts.add(q.cells.map((row) => row.findIndex((cell) => cell !== null)).join(''));
     }
   }
+  assert.equal(layouts.size, 36, 'every column must sometimes be the one shown in two rows');
 });
 
 test('tasks with several answers, true/false statements and sorting agree with the data', (t) => {
