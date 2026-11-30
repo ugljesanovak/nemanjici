@@ -212,6 +212,220 @@ h1, h2, h3 { line-height: 1.2; }
   box-shadow: var(--shadow);
 }
 .feedback .btn { margin-top: 16px; width: 100%; }
+.verdict.part { color: #9a6a00; }
+
+/* Задаци као на такмичењу */
+.task-hint { color: var(--muted); font-size: 0.95rem; margin: -6px 0 14px; }
+.check { width: 100%; margin-top: 16px; }
+.check:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; transform: none; background: var(--red); }
+
+/* Више тачних одговора */
+.option .tick {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 2px solid var(--gold);
+  background: #fff;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+.option.on, .option.on:hover:not(:disabled) { border-color: var(--red); background: #fff6f0; }
+.option.on.correct { border-color: var(--ok); background: var(--ok-bg); }
+.option.on.wrong { border-color: var(--bad); background: var(--bad-bg); }
+.option.on .tick { background: var(--red); border-color: var(--red); }
+.option.on .tick::after { content: "✓"; }
+.option.correct .tick { background: var(--ok); border-color: var(--ok); }
+.option.wrong .tick { background: var(--bad); border-color: var(--bad); }
+.option.wrong .tick::after { content: "✗"; }
+.option.missed { border-color: var(--ok); border-style: dashed; }
+.option.missed .tick { border-color: var(--ok); color: var(--ok); }
+.option.missed .tick::after { content: "✓"; }
+
+/* Т/Н и разврставање */
+.grid-task { display: grid; gap: 10px; }
+.grid-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.grid-label { flex: 1 1 220px; min-width: 0; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
+.compact .grid-label { flex: 1 1 0; }
+.compact .seg { flex: none; flex-wrap: nowrap; }
+.seg-btn {
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--ink);
+  cursor: pointer;
+  flex: 1 1 auto;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 6px 12px;
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+}
+.compact .seg-btn { flex: none; width: 52px; font-weight: 800; font-size: 1.05rem; }
+.seg-btn:hover:not(:disabled) { border-color: var(--gold); }
+.seg-btn.on, .seg-btn.on:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
+.seg-btn:disabled { cursor: default; opacity: 0.5; }
+.grid-row.ok { border-color: var(--ok); background: var(--ok-bg); }
+.grid-row.bad { border-color: var(--bad); background: var(--bad-bg); }
+.seg-btn.correct, .seg-btn.wrong, .seg-btn.missed { opacity: 1; font-weight: 700; }
+.seg-btn.correct { background: var(--ok); border-color: var(--ok); color: #fff; }
+.seg-btn.wrong { background: var(--bad); border-color: var(--bad); color: #fff; }
+.seg-btn.missed { background: #fff; border-color: var(--ok); border-style: dashed; color: var(--ok); }
+
+/* Празна поља: повежи, лента времена, поређај, табела */
+.slots-task { display: grid; gap: 14px; }
+.slot {
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 2px dashed var(--gold);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-wrap: break-word;
+}
+.slot .ph { color: var(--muted); font-size: 0.9rem; }
+.slot.active { border-style: solid; border-color: var(--red); animation: pulse 1.6s ease-in-out infinite; }
+.slot.active .ph { color: var(--red); font-weight: 600; }
+.slot.filled { border-style: solid; background: var(--gold-light); font-weight: 600; }
+.slot:disabled { cursor: default; }
+.slot.ok { border-style: solid; border-color: var(--ok); background: var(--ok-bg); }
+.slot.bad { border-style: solid; border-color: var(--bad); background: var(--bad-bg); }
+.slot.bad .val { color: var(--bad); text-decoration: line-through; font-weight: 400; }
+.slot .fix { color: var(--ok); font-weight: 700; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(122, 28, 28, 0.18); } }
+
+.pairs { display: grid; gap: 10px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; }
+.pair-label { font-weight: 600; }
+
+.timeline {
+  list-style: none;
+  margin: 0 0 0 8px;
+  padding: 0 0 0 18px;
+  border-left: 3px solid var(--gold);
+  display: grid;
+  gap: 10px;
+}
+.tl-item { position: relative; display: flex; align-items: center; gap: 10px; }
+.tl-item::before {
+  content: "";
+  position: absolute;
+  left: -27px;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  margin-top: -7.5px;
+  border-radius: 50%;
+  background: var(--red);
+  border: 3px solid var(--card);
+}
+.tl-year { flex: none; min-width: 3.6em; font-weight: 800; color: var(--red); }
+
+.order-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ord-item { display: flex; align-items: center; gap: 10px; }
+.ord-num {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+
+.table-wrap { overflow-x: auto; }
+.fill-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.fill-table th, .fill-table td {
+  padding: 8px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: break-word;
+}
+.fill-table th { background: var(--gold-light); font-size: 0.9rem; }
+.fill-table tr:last-child td { border-bottom: 0; }
+.fill-table th + th, .fill-table td + td { border-left: 1px solid var(--line); }
+.fill-table .slot { min-height: 44px; padding: 6px 8px; font-size: 0.95rem; }
+
+/* Понуђени појмови стоје одмах испод реда са пољем које се попуњава. */
+.bank {
+  background: var(--bg);
+  border: 2px dashed var(--gold);
+  border-radius: 12px;
+  padding: 8px 10px 10px;
+}
+.bank-item { list-style: none; }
+.fill-table .bank-row td { padding: 6px; }
+.bank-title { margin: 0 0 6px; font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-btn {
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  background: var(--gold-light);
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+}
+.chip-btn:hover:not(:disabled) { background: #f8ebc6; }
+.chip-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* Уписивање одговора */
+.typed-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.typed input {
+  font: inherit;
+  font-size: 1.4rem;
+  font-weight: 700;
+  width: 7em;
+  min-height: 52px;
+  padding: 8px 12px;
+  text-align: center;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+}
+.typed input:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(122, 28, 28, 0.15); }
+.typed input:disabled { opacity: 1; }
+.typed input.ok { border-color: var(--ok); background: var(--ok-bg); }
+.typed input.bad { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); text-decoration: line-through; }
+.typed .unit { font-size: 1.3rem; font-weight: 600; }
 
 /* Крај */
 .result-card { text-align: center; }
@@ -239,6 +453,9 @@ h1, h2, h3 { line-height: 1.2; }
 .review .yours { color: var(--bad); text-decoration: line-through; }
 .review .right { color: var(--ok); font-weight: 700; }
 .review .rx { color: var(--muted); font-size: 0.95rem; margin: 0; }
+.review .ritems { margin: 4px 0; padding-left: 1.1em; }
+.review .ritems li { background: none; border: 0; border-radius: 0; padding: 0; margin: 0 0 2px; }
+.review .rs { font-weight: 600; color: #9a6a00; }
 .review img { width: 64px; height: 64px; object-fit: cover; object-position: top; border-radius: 8px; float: right; margin-left: 10px; }
 
 /* Упознај Немањиће */
@@ -373,6 +590,13 @@ h1, h2, h3 { line-height: 1.2; }
   .node .nn { font-size: 0.95rem; }
   .node .nt { font-size: 0.78rem; }
   .badge { min-width: 22px; height: 22px; font-size: 0.72rem; }
+  .pair { grid-template-columns: 1fr; gap: 4px; }
+  .grid-row { padding: 8px 10px; }
+  .fill-table { font-size: 0.85rem; }
+  .fill-table th, .fill-table td { padding: 6px 4px; }
+  .fill-table th { font-size: 0.8rem; }
+  .fill-table .slot { padding: 4px 6px; font-size: 0.85rem; }
+  .chip-btn { padding: 8px 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

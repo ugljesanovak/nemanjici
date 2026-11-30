@@ -1,25 +1,32 @@
 // Генератор питања за квиз о Немањићима.
 (function (root) {
   const D = typeof module !== 'undefined' ? require('./data.js') : root;
+  const Tasks = typeof module !== 'undefined' ? require('./tasks.js') : root.Tasks;
   const P = D.PERSONS;
   const M = D.MONASTERIES;
   const RULERS = D.RULER_ORDER;
   const PEOPLE = RULERS.concat('sava');
   const TITLES = ['велики жупан', 'краљ', 'цар'];
   const RELATIONS = ['отац', 'син', 'брат', 'деда', 'унук', 'стриц', 'синовац', 'прадеда', 'праунук'];
-
-  function shuffle(arr) {
-    const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
+  const shuffle = Tasks.shuffle;
 
   function pick(arr) {
     return arr[Math.floor(Math.random() * arr.length)];
   }
+
+  // Чињенице које питање проверава (`asks`) или открива у тексту који се види (`shows`).
+  // По њима tasks.js у истој рунди не спаја питање са оним које му одаје одговор.
+  const F = {
+    vlada: (id) => 'vlada:' + id, // када је владао (године, век, редослед владара)
+    vek: (id) => 'vek:' + id, // отприлике када је владао (нпр. види се његово име уз неку годину)
+    titula: (id) => 'titula:' + id,
+    rod: (id) => 'rod:' + id,
+    otac: (id) => 'otac:' + id, // ко му је отац, тј. где је у породичном стаблу
+    ktitor: (m) => 'ktitor:' + m,
+    godina: (m) => 'godina:' + m
+  };
+  // Име уз годину само наговештава век, па се то не рачуна као провера тог знања.
+  const notVek = (f) => !f.startsWith('vek:');
 
   // Прави питање са 4 понуђена одговора. `must` су погрешни одговори који сигурно улазе,
   // остали се насумично бирају из `pool`.
@@ -35,6 +42,8 @@
       id: o.id,
       category: o.category,
       subject: o.subject,
+      asks: o.asks || [],
+      shows: o.shows || [],
       text: o.text,
       image: o.image || null,
       answer: o.answer,
@@ -85,6 +94,15 @@
     return null;
   }
 
+  // Од чијих очева зависи сродство a и b: сви на путу између њих, осим заједничког претка.
+  function familyFacts(a, b) {
+    const pa = [a].concat(ancestors(a));
+    const pb = [b].concat(ancestors(b));
+    const common = pa.find((x) => pb.includes(x));
+    const below = (chain) => (common ? chain.slice(0, chain.indexOf(common)) : chain);
+    return below(pa).concat(below(pb)).map(F.otac);
+  }
+
   function lineage(top, bottom) {
     const chain = [bottom].concat(ancestors(bottom));
     const cut = chain.slice(0, chain.indexOf(top) + 1).reverse();
@@ -128,6 +146,9 @@
         answer: reignText(p.titles),
         must: [pick(wrongTitleVariants(p.titles))],
         pool: RULERS.filter((r) => r !== id).map((r) => reignText(P[r].titles)),
+        // Године тачног одговора виде се у два понуђена одговора.
+        asks: [F.vlada(id), F.vek(id), F.titula(id)],
+        shows: [F.vlada(id)],
         explanation: `${p.name} је био ${reignText(p.titles)}.`,
         explainImage: p.image
       }));
@@ -139,32 +160,34 @@
           text: `Ко је био ${t.title} од ${t.from}. до ${t.to}. године?`,
           answer: p.name,
           pool: RULERS.filter((r) => r !== id).map(name),
+          asks: [F.vlada(id), F.vek(id), F.titula(id)],
           explanation: `${p.name} је био ${reignText(p.titles)}.`,
           explainImage: p.image
         }));
       });
     });
 
+    // [кључ, питање, одговор, остали, објашњење, чињенице које се проверавају, чињенице из текста]
     const fixed = [
       ['prvi-kralj', 'Ко је био први краљ из династије Немањића?', 'stefan',
         ['nemanja', 'radoslav', 'uros1', 'dusan', 'milutin'],
-        'Стефан Првовенчани је крунисан за краља 1217. године – зато се зове Првовенчани.'],
+        'Стефан Првовенчани је крунисан за краља 1217. године – зато се зове Првовенчани.', ['prvi-kralj'], []],
       ['prvi-car', 'Ко је био први српски цар?', 'dusan',
         ['uros5', 'milutin', 'decanski', 'stefan', 'uros1'],
-        'Стефан Душан је крунисан за цара 1346. године у Скопљу.'],
+        'Стефан Душан је крунисан за цара 1346. године у Скопљу.', ['prvi-car', F.titula('dusan')], []],
       ['poslednji', 'Ко је био последњи владар из династије Немањића?', 'uros5',
         ['dusan', 'decanski', 'milutin', 'dragutin'],
-        'Стефан Урош V (Урош Нејаки) владао је до 1371. године и био је последњи Немањић на престолу.'],
+        'Стефан Урош V (Урош Нејаки) владао је до 1371. године и био је последњи Немањић на престолу.', ['poslednji'], []],
       ['arhiepiskop', 'Ко је био први српски архиепископ?', 'sava',
         ['nemanja', 'stefan', 'vladislav', 'radoslav'],
-        'Свети Сава је постао први српски архиепископ 1219. године.'],
+        'Свети Сава је постао први српски архиепископ 1219. године.', ['arhiepiskop'], []],
       ['zakonik', 'Који владар је донео чувени законик 1349. године?', 'dusan',
         ['milutin', 'uros5', 'decanski', 'stefan'],
-        'Душанов законик донет је 1349. године у Скопљу.']
+        'Душанов законик донет је 1349. године у Скопљу.', ['zakonik'], ['zakonik']]
     ];
-    fixed.forEach(([key, text, ans, others, expl]) => {
+    fixed.forEach(([key, text, ans, others, expl, asks, shows]) => {
       out.push(q({
-        id: 'vlast-' + key, category: 'vlast', subject: ans, text,
+        id: 'vlast-' + key, category: 'vlast', subject: ans, text, asks, shows,
         answer: name(ans), pool: others.map(name), explanation: expl, explainImage: P[ans].image
       }));
     });
@@ -173,6 +196,7 @@
       id: 'vlast-titula-nemanja', category: 'vlast', subject: 'nemanja',
       text: 'Коју титулу је имао Стефан Немања?',
       answer: 'велики жупан', pool: ['краљ', 'цар', 'кнез', 'деспот'],
+      asks: [F.titula('nemanja')],
       explanation: 'Стефан Немања је био велики жупан (1166–1196). Први краљ из династије Немањића био је његов син Стефан.',
       explainImage: P.nemanja.image
     }));
@@ -180,12 +204,14 @@
       id: 'vlast-godina-kralj', category: 'vlast', subject: 'stefan',
       text: 'Које године је Стефан Првовенчани крунисан за краља?',
       answer: '1217.', pool: ['1196.', '1219.', '1228.', '1166.', '1243.'],
+      asks: ['prvi-kralj'], shows: ['prvi-kralj', F.titula('stefan')],
       explanation: 'Стефан је 1217. године постао први краљ из династије Немањића.', explainImage: P.stefan.image
     }));
     out.push(q({
       id: 'vlast-godina-car', category: 'vlast', subject: 'dusan',
       text: 'Које године је Стефан Душан крунисан за цара?',
       answer: '1346.', pool: ['1331.', '1349.', '1355.', '1371.', '1321.'],
+      asks: ['prvi-car'], shows: ['prvi-car', F.titula('dusan')],
       explanation: 'Душан је био краљ од 1331, а 1346. године крунисан је за цара у Скопљу.', explainImage: P.dusan.image
     }));
     return out;
@@ -203,6 +229,7 @@
         text: `Када је рођен ${p.name}?`,
         answer: p.born,
         pool: far(id).map((o) => P[o].born),
+        asks: [F.rod(id)],
         explanation: `${p.name} је рођен ${p.born} године.`,
         explainImage: p.image
       }));
@@ -211,6 +238,7 @@
         text: `Ко је рођен ${p.born} године?`,
         answer: p.name,
         pool: far(id).map(name),
+        asks: [F.rod(id)],
         explanation: `${p.name} је рођен ${p.born} године.`,
         explainImage: p.image
       }));
@@ -228,6 +256,7 @@
         text: 'Ко је од њих рођен најраније?',
         answer: name(oldest),
         must: group.filter((g) => g !== oldest).map(name),
+        asks: group.map(F.rod),
         explanation: group
           .slice()
           .sort((a, b) => P[a].bornYear - P[b].bornYear)
@@ -252,6 +281,9 @@
         answer: fatherLabel(f),
         must: [pick(wrongTitle)],
         pool: fathers.filter((x) => x !== f && x !== id).map(fatherLabel),
+        // Име оца види се у два понуђена одговора (са тачном и са погрешном титулом).
+        asks: [F.otac(id), F.titula(f)],
+        shows: [F.otac(id)],
         explanation: `${name(id)} је син ${gen(f)}, који је био ${reignText(P[f].titles)}.`,
         explainImage: P[f].image
       });
@@ -271,6 +303,7 @@
         text: `Коју задужбину је подигао ${name(id)}?`,
         answer: M[m].name,
         pool: mIds.filter((x) => !own.includes(x)).map((x) => M[x].name),
+        asks: [F.ktitor(m)],
         explanation: `Задужбине ${gen(id)}: ${own.map((x) => `${M[x].name} (${M[x].built})`).join(', ')}.`,
         explainImage: M[m].image || P[id].image
       }));
@@ -284,7 +317,7 @@
       const farYears = withRuler.filter((o) => Math.abs(M[o].builtYear - m.builtYear) >= 8);
       const others = withRuler.filter((o) => !M[o].ktitor.some((k) => m.ktitor.includes(k)));
       const combo = (k, b) => `${k}, ${b}`;
-      out.push(q({
+      const ask = q({
         id: 'zad-ko-kada-' + x, category: 'zaduzbina', subject: x,
         text: `Ко је ${m.verb || 'подигао'} ${m.acc} и када?`,
         answer: combo(ktitorNames(m), m.built),
@@ -293,14 +326,30 @@
           combo(ktitorNames(M[pick(others)]), m.built)
         ],
         pool: others.map((o) => combo(ktitorNames(M[o]), M[o].built)),
+        // Тачан ктитор и тачна година виде се у по два понуђена одговора.
+        asks: [F.ktitor(x), F.godina(x)],
+        shows: [F.ktitor(x), F.godina(x)],
         explanation: `${ktitorNames(m)} ${plural ? 'су' : 'је'} ${verb} ${m.acc} ${m.built} године. ${m.fact}`,
         explainImage: m.image
-      }));
+      });
+      if (ask) {
+        // Сваки понуђени одговор спаја владара са годином, а погрешан може да буде
+        // тачан пар (ктитор, година) друге задужбине.
+        ask.options.forEach((opt) => {
+          RULERS.filter((r) => opt.includes(name(r))).forEach((r) => ask.shows.push(F.vek(r)));
+          withRuler.filter((o) => o !== x && combo(ktitorNames(M[o]), M[o].built) === opt)
+            .forEach((o) => ask.shows.push(F.godina(o)));
+        });
+        ask.shows = Array.from(new Set(ask.shows));
+      }
+      out.push(ask);
       out.push(q({
         id: 'zad-kada-' + x, category: 'zaduzbina', subject: x,
         text: `Када ${plural ? 'су' : 'је'} ${ktitorNames(m)} ${verb} ${m.acc}?`,
         answer: m.built,
         pool: farYears.map((o) => M[o].built),
+        asks: [F.godina(x)],
+        shows: [F.ktitor(x)],
         explanation: `${m.name} (${m.place}) – ${m.built} ${m.fact}`,
         explainImage: m.image
       }));
@@ -320,6 +369,7 @@
           text: `Допуни реченицу: ${name(a)} је ___ ${gen(b)}.`,
           answer: rel,
           pool: RELATIONS,
+          asks: familyFacts(a, b),
           explanation: explainRelation(a, b, rel),
           explainImage: P[a].image
         }));
@@ -335,6 +385,7 @@
           answer: name(anc[1]),
           must: [name(anc[0])],
           pool: PEOPLE.filter((x) => x !== id && x !== anc[1]).map(name),
+          asks: familyFacts(anc[1], id),
           explanation: `Лоза: ${lineage(anc[1], id)}.`,
           explainImage: P[anc[1]].image
         }));
@@ -347,6 +398,7 @@
           text: `Ко је од њих био син ${gen(id)}?`,
           answer: name(son),
           pool: PEOPLE.filter((x) => x !== id && !sons.includes(x)).map(name),
+          asks: [F.otac(son)],
           explanation: `Синови ${gen(id)}: ${Object.keys(P).filter((x) => P[x].father === id).map(name).join(', ')}.`,
           explainImage: P[son].image
         }));
@@ -358,6 +410,7 @@
           text: `Ко је наследио ${P[id].acc || gen(id)} на престолу?`,
           answer: name(s),
           pool: RULERS.filter((x) => x !== id && x !== s).map(name),
+          asks: [F.vlada(id), F.vlada(s)],
           explanation: `После ${gen(id)} владао је ${name(s)} – ${reignText(P[s].titles)}.`,
           explainImage: P[s].image
         }));
@@ -378,9 +431,12 @@
         ['stefan', 'vladislav', 'decanski', 'radoslav'],
         'Драгутин и Милутин су синови краља Уроша I и краљице Јелене Анжујске.', null]
     ];
+    // Текст последњег питања открива да су Драгутин и Милутин браћа.
+    const brothers = familyFacts('dragutin', 'milutin');
     fixed.forEach(([key, text, ans, others, expl, img]) => {
+      const facts = key === 'dragutin-milutin' ? brothers : [];
       out.push(q({
-        id: 'stablo-' + key, category: 'stablo', subject: ans, text,
+        id: 'stablo-' + key, category: 'stablo', subject: ans, text, asks: facts, shows: facts,
         answer: name(ans), pool: others.map(name), explanation: expl, explainImage: img || P[ans].image
       }));
     });
@@ -388,12 +444,14 @@
       id: 'stablo-rastko', category: 'stablo', subject: 'sava',
       text: 'Како се звао Свети Сава пре него што се замонашио?',
       answer: 'Растко', pool: ['Вукан', 'Стефан', 'Урош', 'Владислав'],
+      asks: ['rastko'],
       explanation: 'Свети Сава се пре монашења звао Растко (Растислав) Немањић.', explainImage: P.sava.image
     }));
     out.push(q({
       id: 'stablo-simeon', category: 'stablo', subject: 'nemanja',
       text: 'Које монашко име је добио Стефан Немања?',
       answer: 'Симеон', pool: ['Сава', 'Арсеније', 'Јован', 'Никола'],
+      asks: ['simeon'],
       explanation: 'Немања се замонашио 1196. и добио име Симеон. Црква га слави као Светог Симеона Мироточивог.',
       explainImage: P.nemanja.image
     }));
@@ -401,6 +459,7 @@
       id: 'stablo-najmladji', category: 'stablo', subject: 'sava',
       text: 'Који је по реду син Стефана Немање био Свети Сава?',
       answer: 'најмлађи', pool: ['најстарији', 'средњи', 'једини'],
+      asks: ['najmladji'], shows: [F.otac('sava')],
       explanation: 'Немања је имао три сина: Вукана (најстарији), Стефана (средњи) и Растка – Саву (најмлађи).',
       explainImage: P.sava.image
     }));
@@ -438,6 +497,7 @@
           image: m.image,
           answer: name(m.ktitor[0]),
           pool: RULERS.filter((r) => r !== m.ktitor[0]).map(name),
+          asks: [F.ktitor(x)],
           explanation: `Ово је ${m.name} (${m.place}), задужбина коју је ${name(m.ktitor[0])} подигао ${m.built} ${m.fact}`
         }));
       }
@@ -445,7 +505,575 @@
     return out;
   }
 
-  const CATEGORY_LABELS = {
+  // ======================================================================
+  // Задаци као на такмичењу (праве се помоћу tasks.js). Задатак који говори о више
+  // особа или задужбина има низ `subjects`, да у истој игри не би било питања на које
+  // тај задатак већ одговара.
+  // ======================================================================
+
+  const TITLE_GEN = { 'велики жупан': 'великог жупана', 'краљ': 'краља', 'цар': 'цара' };
+  // Владари који су у туђој задужбини нешто подигли или довршили (Милутин Краљеву цркву
+  // у Студеници, Драгутин гробну цркву у Ђурђевим ступовима, Душан Дечане), па не смеју
+  // да буду понуђени као погрешан ктитор те задужбине.
+  const ALSO_BUILT = { milutin: ['studenica', 'hilandar', 'zica'], dragutin: ['djurdjevi-stupovi'], dusan: ['decani'] };
+  const SINGLE_KTITOR = Object.keys(M).filter((x) => M[x].ktitor.length === 1);
+  // Хиландар је 1198. обновљен, а не подигнут, па се не ређа са осталима по години градње.
+  const DATED = Object.keys(M).filter((x) => x !== 'hilandar');
+
+  const century = (y) => Math.ceil(y / 100);
+  const reignFrom = (id) => P[id].titles[0].from;
+  const reignTo = (id) => P[id].titles[P[id].titles.length - 1].to;
+  const span = (id) => `${reignFrom(id)}–${reignTo(id)}`;
+  const year = (x) => M[x].built.replace(/\.$/, '');
+  const byPerson = (a, b) => PEOPLE.indexOf(a) - PEOPLE.indexOf(b);
+  const byBuilt = (a, b) => M[a].builtYear - M[b].builtYear;
+  const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} и ${items[items.length - 1]}` : items[0]);
+  const sample = (arr, k) => shuffle(arr).slice(0, k);
+  // Синови од најстаријег; Вукан нема годину рођења, а био је најстарији Немањин син.
+  const sonsOf = (f) => Object.keys(P).filter((id) => P[id].father === f).sort((a, b) => (P[a].bornYear || 0) - (P[b].bornYear || 0));
+  const highestTitle = (id) => P[id].titles.map((t) => t.title).sort((a, b) => TITLES.indexOf(b) - TITLES.indexOf(a))[0];
+  const titlesOf = (id) => (P[id].titles.length ? Array.from(new Set(P[id].titles.map((t) => t.title))).join(' и ') : P[id].mainTitle);
+
+  function task(o) {
+    return {
+      id: o.id,
+      category: o.category,
+      subject: o.subjects[0],
+      subjects: o.subjects,
+      asks: Array.from(new Set(o.asks || [])),
+      shows: Array.from(new Set(o.shows || [])),
+      text: o.text,
+      image: null,
+      explanation: o.explanation,
+      explainImage: o.explainImage || null
+    };
+  }
+
+  // k насумичних чланова низа чије се вредности (`val`) међусобно разликују бар за `gap`.
+  function spread(list, k, gap, val) {
+    const out = [];
+    shuffle(list).forEach((x) => {
+      if (out.length < k && out.every((y) => Math.abs(val(x) - val(y)) >= gap)) out.push(x);
+    });
+    return out.length === k ? out : null;
+  }
+
+  // До `count` различитих насумичних задатака; `make` враћа задатак или null.
+  function variants(count, make) {
+    const found = new Map();
+    for (let i = 0; i < count * 10 && found.size < count; i++) {
+      const t = make();
+      if (t && !found.has(t.id)) found.set(t.id, t);
+    }
+    return Array.from(found.values());
+  }
+
+  // Четири задужбине са различитим ктиторима.
+  function fourBuilders() {
+    const ms = [];
+    shuffle(SINGLE_KTITOR).forEach((x) => {
+      if (ms.length < 4 && !ms.some((y) => M[y].ktitor[0] === M[x].ktitor[0])) ms.push(x);
+    });
+    return ms.sort(byBuilt);
+  }
+
+  // Владари који нису подигли ниједну од задужбина `ms`, ни нешто у њима.
+  const notBuilders = (ms) => RULERS.filter((r) => !ms.some((x) => M[x].ktitor.includes(r) || (ALSO_BUILT[r] || []).includes(x)));
+
+  // ---------- 7. Поређај по реду ----------
+  function redosledQuestions() {
+    const order = (o, items) => Tasks.makeSlots(task(o), 'order', items.map((x, i) => [`${i + 1}.`, x]));
+    const born = PEOPLE.filter((id) => P[id].bornYear);
+    return [].concat(
+      variants(3, () => {
+        const ids = sample(RULERS, 5).sort(byPerson);
+        return order({
+          id: 'red-vladari-' + ids.join('-'), category: 'redosled', subjects: ids, asks: ids.map(F.vlada),
+          text: 'Поређај владаре по реду како су владали, од првог до последњег.',
+          explanation: ids.map((id) => `${name(id)} (${span(id)})`).join(', ') + '.'
+        }, ids.map(name));
+      }),
+      variants(2, () => {
+        const ids = spread(born, 4, 10, (id) => P[id].bornYear);
+        if (!ids) return null;
+        ids.sort((a, b) => P[a].bornYear - P[b].bornYear);
+        return order({
+          id: 'red-rodj-' + ids.join('-'), category: 'redosled', subjects: ids, asks: ids.map(F.rod),
+          text: 'Поређај их по години рођења, од најстаријег.',
+          explanation: ids.map((id) => `${name(id)} (${P[id].born.replace(/\.$/, '')})`).join(', ') + '.'
+        }, ids.map(name));
+      }),
+      variants(3, () => {
+        const ids = spread(DATED, 5, 8, (x) => M[x].builtYear);
+        if (!ids) return null;
+        ids.sort(byBuilt);
+        return order({
+          id: 'red-zad-' + ids.join('-'), category: 'redosled', subjects: ids, asks: ids.map(F.godina),
+          text: 'Поређај задужбине по томе када су подигнуте, од најстарије.',
+          explanation: ids.map((x) => `${M[x].name} (${year(x)})`).join(', ') + '.'
+        }, ids.map((x) => M[x].name));
+      })
+    );
+  }
+
+  // ---------- 8. Лента времена ----------
+  // [година, догађај, о коме говори, чињенице које опис догађаја открива или проверава]
+  const EVENTS = [
+    [1166, 'Стефан Немања постаје велики жупан', ['nemanja'], [F.titula('nemanja'), F.vlada('nemanja')]],
+    [1189, 'Немања дочекује Фридриха Барбаросу у Нишу', ['nemanja'], [F.vek('nemanja')]],
+    [1196, 'Немања се одриче престола и замонашује', ['nemanja'], [F.vlada('nemanja')]],
+    [1198, 'Немања и Сава обнављају Хиландар', ['nemanja', 'sava', 'hilandar'], [F.ktitor('hilandar'), F.godina('hilandar'), F.vek('nemanja')]],
+    [1217, 'Стефан Првовенчани постаје краљ', ['stefan'], ['prvi-kralj', F.vek('stefan')]],
+    [1219, 'Сава постаје први српски архиепископ', ['sava'], ['arhiepiskop']],
+    [1234, 'Владислав преотима круну од Радослава', ['vladislav', 'radoslav'], [F.vlada('vladislav'), F.vlada('radoslav')]],
+    [1282, 'Драгутин препушта престо Милутину', ['dragutin', 'milutin'], [F.vlada('dragutin'), F.vlada('milutin')]],
+    [1331, 'Душан постаје краљ', ['dusan'], [F.vlada('dusan'), F.titula('dusan')]],
+    [1346, 'Душан се крунише за цара', ['dusan'], ['prvi-car', F.titula('dusan'), F.vek('dusan')]],
+    [1349, 'Душан доноси законик', ['dusan'], ['zakonik', F.vek('dusan')]],
+    [1371, 'Умире Урош V, последњи Немањић', ['uros5'], ['poslednji', F.vlada('uros5')]]
+  ];
+
+  function lentaQuestions() {
+    const timeline = (o, events, extra) => Tasks.makeSlots(task(o), 'timeline', events, [extra]);
+    return [].concat(
+      variants(3, () => {
+        const picked = sample(EVENTS, 5);
+        const extra = picked.pop();
+        picked.sort((a, b) => a[0] - b[0]);
+        const all = picked.concat([extra]);
+        const facts = all.flatMap((e) => e[3]);
+        return timeline({
+          id: 'lenta-dog-' + picked.map((e) => e[0]).join('-'), category: 'lenta',
+          subjects: Array.from(new Set(all.flatMap((e) => e[2]))), asks: facts.filter(notVek), shows: facts,
+          text: 'Постави догађаје на ленту времена.',
+          explanation: picked.map(([y, e]) => `${y}. ${e}`).join('; ') + `. Вишак: ${extra[1]} (${extra[0]}).`
+        }, picked.map(([y, e]) => [`${y}.`, e]), extra[1]);
+      }),
+      variants(3, () => {
+        const ids = spread(DATED, 5, 8, (x) => M[x].builtYear);
+        if (!ids) return null;
+        const extra = ids.pop();
+        ids.sort(byBuilt);
+        return timeline({
+          id: 'lenta-zad-' + ids.join('-'), category: 'lenta', subjects: ids.concat(extra),
+          asks: ids.concat(extra).map(F.godina),
+          text: 'Постави задужбине на ленту времена, према томе када су подигнуте.',
+          explanation: ids.map((x) => `${M[x].built} ${M[x].name}`).join('; ') + `. Вишак: ${M[extra].name} (${year(extra)}).`
+        }, ids.map((x) => [M[x].built, M[x].name]), M[extra].name);
+      })
+    );
+  }
+
+  // ---------- 9. Повежи ----------
+  function poveziQuestions() {
+    const pairs = (o, list, extra) => Tasks.makeSlots(task(o), 'pairs', shuffle(list), extra);
+    return [].concat(
+      variants(3, () => {
+        const ms = fourBuilders();
+        const builders = ms.map((x) => M[x].ktitor[0]);
+        const extra = pick(notBuilders(ms));
+        const own = P[extra].zaduzbine;
+        const ownText = own.length
+          ? ` (${own.length > 1 ? 'његове задужбине су' : 'његова задужбина је'} ${listed(own.map((x) => M[x].name))})`
+          : '';
+        return pairs({
+          id: 'povezi-ktitor-' + ms.join('-'), category: 'povezi', subjects: ms.concat(builders, extra), asks: ms.map(F.ktitor),
+          text: 'Повежи задужбину са владарем који ју је подигао.',
+          explanation: ms.map((x) => `${M[x].name} – ${name(M[x].ktitor[0])}`).join('; ') + `. Вишак: ${name(extra)}${ownText}.`
+        }, ms.map((x) => [M[x].name, name(M[x].ktitor[0])]), [name(extra)]);
+      }),
+      variants(3, () => {
+        const ids = sample(RULERS, 5);
+        const extra = ids.pop();
+        ids.sort(byPerson);
+        return pairs({
+          id: 'povezi-vlada-' + ids.join('-'), category: 'povezi', subjects: ids.concat(extra), asks: ids.concat(extra).map(F.vlada),
+          text: 'Повежи владара са годинама његове владавине.',
+          explanation: ids.map((id) => `${name(id)}: ${span(id)}`).join('; ') + `. Вишак: ${span(extra)} – то је владавина ${gen(extra)}.`
+        }, ids.map((id) => [name(id), span(id)]), [span(extra)]);
+      }),
+      variants(3, () => {
+        const all = [];
+        PEOPLE.forEach((a) => PEOPLE.forEach((b) => {
+          const rel = relation(a, b);
+          if (rel) all.push([a, b, rel]);
+        }));
+        const chosen = [];
+        shuffle(all).forEach((p) => {
+          if (chosen.length < 4 && !chosen.some((c) => c[2] === p[2] || c[0] === p[0])) chosen.push(p);
+        });
+        if (chosen.length < 4) return null;
+        const extra = pick(RELATIONS.filter((r) => !chosen.some((c) => c[2] === r)));
+        return pairs({
+          id: 'povezi-rod-' + chosen.map((c) => `${c[0]}_${c[1]}`).sort().join('-'), category: 'povezi',
+          subjects: Array.from(new Set(chosen.flatMap((c) => [c[0], c[1]]))),
+          asks: chosen.flatMap(([a, b]) => familyFacts(a, b)),
+          text: 'Допуни реченице понуђеним речима.',
+          explanation: chosen.map(([a, b, rel]) => explainRelation(a, b, rel)).join(' ') + ` Вишак: ${extra}.`
+        }, chosen.map(([a, b, rel]) => [`${name(a)} је ___ ${gen(b)}.`, rel]), [extra]);
+      })
+    );
+  }
+
+  // ---------- 10. Попуни табелу ----------
+  // У сваком реду је празно једно насумично поље (празно поље је низ са тачним одговором).
+  function blankOne(rows) {
+    return rows.map((cells) => {
+      const i = Math.floor(Math.random() * cells.length);
+      return cells.map((c, j) => (j === i ? [c] : c));
+    });
+  }
+
+  const blanksOf = (rows) => rows.flatMap((r) => r.filter(Array.isArray).map((c) => c[0]));
+
+  // Чињенице табеле: у сваком реду проверава се празно поље, а види се оно што пише у осталим.
+  // facts[i][j] је чињеница j-те колоне i-тог реда. Прва колона само каже о коме је ред, па кад
+  // је она празна, проверавају се све чињенице тог реда, а не открива се ниједна.
+  function tableFacts(rows, facts) {
+    const asks = [];
+    const shows = [];
+    rows.forEach((row, i) => {
+      const blank = row.findIndex(Array.isArray);
+      const visible = facts[i].filter((f, j) => f && j !== blank);
+      if (blank === 0) {
+        asks.push(...visible);
+      } else {
+        asks.push(facts[i][blank]);
+        shows.push(...visible);
+      }
+    });
+    return { asks, shows };
+  }
+
+  // Два понуђена појма вишка, исте врсте као нека од празних поља; makers[колона]() прави један.
+  function extrasFor(rows, makers) {
+    const taken = new Set(blanksOf(rows));
+    const cols = shuffle(rows.map((r) => r.findIndex(Array.isArray)));
+    const out = [];
+    for (let i = 0; out.length < 2 && i < 20; i++) {
+      const value = makers[cols[i % cols.length]]();
+      if (!taken.has(value) && !out.includes(value)) out.push(value);
+    }
+    return out;
+  }
+
+  function tabelaQuestions() {
+    const leftover = (extra) => ` Вишак: ${extra.map((e) => e.replace(/\.$/, '')).join(', ')}.`;
+    return [].concat(
+      variants(3, () => {
+        const ms = fourBuilders();
+        const rows = blankOne(ms.map((x) => [M[x].name, name(M[x].ktitor[0]), M[x].built]));
+        const otherM = Object.keys(M).filter((x) => !ms.includes(x));
+        const extra = extrasFor(rows, [
+          () => M[pick(otherM)].name,
+          () => name(pick(notBuilders(ms))),
+          () => M[pick(otherM)].built
+        ]);
+        const facts = tableFacts(rows, ms.map((x) => [null, F.ktitor(x), F.godina(x)]));
+        // Ктитор уз годину градње открива и отприлике када је владао.
+        rows.forEach((row, i) => Array.isArray(row[0]) && facts.shows.push(F.vek(M[ms[i]].ktitor[0])));
+        return Tasks.makeTable(task({
+          id: 'tabela-zad-' + ms.join('-'), category: 'tabela', subjects: ms.concat(ms.map((x) => M[x].ktitor[0])),
+          ...facts,
+          text: 'Попуни табелу о задужбинама Немањића.',
+          explanation: ms.map((x) => `${M[x].name} – ${name(M[x].ktitor[0])}, ${year(x)}`).join('; ') + '.' + leftover(extra)
+        }), ['Задужбина', 'Ктитор', 'Подигнута'], rows, extra);
+      }),
+      variants(3, () => {
+        const ids = [];
+        shuffle(RULERS.filter((id) => P[id].father)).forEach((id) => {
+          if (ids.length < 4 && !ids.some((x) => P[x].father === P[id].father)) ids.push(id);
+        });
+        ids.sort(byPerson);
+        const rows = blankOne(ids.map((id) => [name(id), name(P[id].father), span(id)]));
+        const answers = blanksOf(rows);
+        if (new Set(answers).size !== answers.length) return null;
+        const shown = Array.from(new Set(ids.concat(ids.map((id) => P[id].father))));
+        const otherP = PEOPLE.filter((x) => !shown.includes(x));
+        const otherR = RULERS.filter((x) => !ids.includes(x));
+        const extra = extrasFor(rows, [() => name(pick(otherP)), () => name(pick(otherP)), () => span(pick(otherR))]);
+        return Tasks.makeTable(task({
+          id: 'tabela-otac-' + ids.join('-'), category: 'tabela', subjects: shown,
+          ...tableFacts(rows, ids.map((id) => [null, F.otac(id), F.vlada(id)])),
+          text: 'Попуни табелу о владарима из династије Немањића.',
+          explanation: ids.map((id) => `${name(id)}, син ${gen(P[id].father)}, владао је ${span(id)}.`).join(' ') + leftover(extra)
+        }), ['Владар', 'Отац', 'Владао'], rows, extra);
+      })
+    );
+  }
+
+  // ---------- 11. Више тачних одговора ----------
+  function viseQuestions() {
+    const multi = (o, answers, wrong) => Tasks.makeMulti(task(o), answers, wrong);
+    const out = [];
+    ['nemanja', 'stefan', 'uros1'].forEach((f) => {
+      const sons = sonsOf(f);
+      const wrong = sample(PEOPLE.filter((id) => id !== f && !sons.includes(id)), 6 - sons.length);
+      out.push(multi({
+        id: 'vise-sinovi-' + f, category: 'vise', subjects: [f].concat(sons), asks: sons.concat(wrong).map(F.otac),
+        text: `Ко су били синови ${gen(f)}?`,
+        explanation: `Синови ${gen(f)} били су ${listed(sons.map(name))}.`,
+        explainImage: P[f].image
+      }, sons.map(name), wrong.map(name)));
+    });
+
+    ['nemanja', 'milutin'].forEach((r) => {
+      const own = P[r].zaduzbine;
+      const wrong = sample(Object.keys(M).filter((x) => !own.includes(x) && !(ALSO_BUILT[r] || []).includes(x) && x !== 'gradac'), 6 - own.length);
+      out.push(multi({
+        id: 'vise-zad-' + r, category: 'vise', subjects: [r].concat(own), asks: own.concat(wrong).map(F.ktitor),
+        text: `Које од ових задужбина је ${own.some((x) => M[x].verb) ? 'подигао или обновио' : 'подигао'} ${name(r)}?`,
+        explanation: `Задужбине ${gen(r)}: ${own.map((x) => `${M[x].name} (${year(x)})`).join(', ')}. Остале: ` +
+          wrong.map((x) => `${M[x].name} – ${ktitorNames(M[x])}`).join('; ') + '.',
+        explainImage: P[r].image
+      }, own.map((x) => M[x].name), wrong.map((x) => M[x].name)));
+    });
+
+    const holders = (t) => RULERS.filter((id) => P[id].titles.some((x) => x.title === t));
+    [['car', 'цар'], ['zupan', 'велики жупан'], ['kralj', 'краљ']].forEach(([key, t]) => {
+      // Урош V је као Душанов савладар био и краљ, па се не нуди као погрешан одговор.
+      const answers = t === 'краљ' ? sample(holders(t), 4) : holders(t);
+      const wrong = t === 'краљ' ? ['nemanja', 'sava'] : sample(RULERS.filter((id) => !answers.includes(id)), 4);
+      out.push(multi({
+        id: 'vise-titula-' + key, category: 'vise', subjects: answers.concat(wrong), asks: answers.concat(wrong).map(F.titula),
+        text: `Ко је од њих носио титулу ${TITLE_GEN[t]}?`,
+        explanation: answers.concat(wrong).sort(byPerson).map((id) => `${name(id)} – ${titlesOf(id)}`).join('; ') + '.'
+      }, answers.map(name), wrong.map(name)));
+    });
+
+    const centuryText = (c) => `${c}. век траје од ${(c - 1) * 100 + 1}. до ${c * 100}. године.`;
+    [12, 13, 14].forEach((c) => {
+      // Стефан је почео да влада 1196, али је после прекида поново владао од 1204.
+      const pool = RULERS.filter((id) => !(c === 13 && id === 'stefan'));
+      const yes = pool.filter((id) => century(reignFrom(id)) === c);
+      const answers = sample(yes, 3);
+      const wrong = sample(pool.filter((id) => !yes.includes(id)), 6 - answers.length);
+      out.push(multi({
+        id: 'vise-vekv-' + c, category: 'vise', subjects: answers.concat(wrong),
+        asks: answers.concat(wrong).flatMap((id) => [F.vlada(id), F.vek(id)]),
+        text: `Ко је од њих почео да влада у ${c}. веку?`,
+        explanation: `${centuryText(c)} Почетак владавине: ` +
+          answers.concat(wrong).sort(byPerson).map((id) => `${name(id)} (${reignFrom(id)})`).join(', ') + '.'
+      }, answers.map(name), wrong.map(name)));
+    });
+    [12, 13, 14].forEach((c) => {
+      const yes = DATED.filter((x) => century(M[x].builtYear) === c);
+      const answers = sample(yes, 3);
+      const wrong = sample(DATED.filter((x) => !yes.includes(x)), 6 - answers.length);
+      out.push(multi({
+        id: 'vise-vekm-' + c, category: 'vise', subjects: answers.concat(wrong), asks: answers.concat(wrong).map(F.godina),
+        text: `Које од ових задужбина су подигнуте у ${c}. веку?`,
+        explanation: `${centuryText(c)} ` + answers.concat(wrong).sort(byBuilt).map((x) => `${M[x].name} – ${year(x)}`).join('; ') + '.'
+      }, answers.map((x) => M[x].name), wrong.map((x) => M[x].name)));
+    });
+    return out;
+  }
+
+  // ---------- 12. Тачно или нетачно (Т/Н) ----------
+  // Искази { key, text, ok, why, about, facts }. Из исте групе (key) у задатак улази највише један
+  // исказ, а `about` спречава да два исказа говоре о истој особи или задужбини. `facts` су
+  // чињенице о којима исказ говори (за обичне групе изводе се из кључа).
+  function tnStatements() {
+    const out = [];
+    const FACT_OF = { titula: F.titula, ktitor: F.ktitor, otac: F.otac, pocetak: F.vlada };
+    const add = (key, text, ok, why, about, facts) => {
+      const kind = key.split('-')[0];
+      out.push({ key, text, ok, why, about, facts: facts || [FACT_OF[kind](key.slice(kind.length + 1))] });
+    };
+    RULERS.forEach((id) => {
+      const held = P[id].titles.map((t) => t.title);
+      TITLES.forEach((t) => {
+        if (id === 'uros5' && t === 'краљ') return; // као Душанов савладар био је и краљ
+        add('titula-' + id, `${name(id)} је носио титулу ${TITLE_GEN[t]}.`, held.includes(t),
+          `${name(id)} је био ${reignText(P[id].titles)}.`, [id]);
+      });
+    });
+    SINGLE_KTITOR.forEach((x) => {
+      const m = M[x];
+      const k = m.ktitor[0];
+      const why = `${capitalize(m.acc)} је подигао ${name(k)} (${year(x)}).`;
+      add('ktitor-' + x, `${name(k)} је подигао ${m.acc}.`, true, why, [x, k]);
+      // Погрешан ктитор је владао бар 30 година пре или после градње.
+      notBuilders([x])
+        .filter((r) => m.builtYear < reignFrom(r) - 30 || m.builtYear > reignTo(r) + 30)
+        .forEach((r) => add('ktitor-' + x, `${name(r)} је подигао ${m.acc}.`, false, why, [x, r]));
+    });
+    PEOPLE.filter((id) => P[id].father).forEach((id) => {
+      const f = P[id].father;
+      add('otac-' + id, `${name(f)} је отац ${gen(id)}.`, true, '', [id, f]);
+      PEOPLE.forEach((x) => {
+        const rel = relation(x, id);
+        if (['деда', 'прадеда', 'стриц', 'брат'].includes(rel)) {
+          add('otac-' + id, `${name(x)} је отац ${gen(id)}.`, false, `Отац ${gen(id)} је ${name(f)}, а ${name(x)} му је ${rel}.`, [id, x]);
+        }
+      });
+    });
+    // Радослав је владао уз оца од 1227, а сам од 1228; Урош V уз Душана од 1346, а сам од 1355.
+    RULERS.filter((id) => id !== 'radoslav' && id !== 'uros5').forEach((id) => {
+      const from = reignFrom(id);
+      const why = `${name(id)} је почео да влада ${from}. године.`;
+      add('pocetak-' + id, why, true, why, [id]);
+      RULERS.map(reignFrom).filter((y) => Math.abs(y - from) >= 10)
+        .forEach((y) => add('pocetak-' + id, `${name(id)} је почео да влада ${y}. године.`, false, why, [id]));
+    });
+    [
+      ['sava-1219', 'Свети Сава је постао први српски архиепископ 1219. године.', true, '', ['sava'], ['arhiepiskop']],
+      ['sava-rastko', 'Свети Сава се пре монашења звао Растко.', true, '', ['sava'], ['rastko']],
+      ['nemanja-simeon', 'Стефан Немања се као монах звао Симеон.', true, '', ['nemanja'], ['simeon']],
+      ['zakonik', 'Стефан Душан је донео законик 1349. године.', true, '', ['dusan'], ['zakonik', F.vek('dusan')]],
+      ['poslednji', 'Стефан Урош V је био последњи владар из династије Немањића.', true, '', ['uros5'], ['poslednji']],
+      ['prvi-kralj', 'Стефан Немања је био први краљ из династије Немањића.', false,
+        'Први краљ из династије Немањића био је Стефан Првовенчани, крунисан 1217. године.', ['nemanja', 'stefan'], ['prvi-kralj']],
+      ['sava-najstariji', 'Свети Сава је био најстарији син Стефана Немање.', false,
+        'Свети Сава је био најмлађи Немањин син, а најстарији је био Вукан.', ['sava', 'nemanja'], ['najmladji', F.otac('sava')]],
+      ['dusan-poslednji', 'Стефан Душан је био последњи владар из династије Немањића.', false,
+        'Последњи Немањић на престолу био је Душанов син Стефан Урош V.', ['dusan', 'uros5'], ['poslednji']],
+      ['uros5-car', 'Стефан Урош V је био први српски цар.', false,
+        'Први српски цар био је Стефан Душан, отац Уроша V.', ['uros5', 'dusan'], ['prvi-car', F.titula('uros5')]],
+      ['zakonik-1217', 'Душанов законик донет је 1217. године.', false,
+        'Душанов законик донет је 1349. године, а 1217. Стефан Првовенчани је постао краљ.', ['dusan', 'stefan'], ['zakonik', F.vek('dusan')]]
+    ].forEach(([key, text, ok, why, about, facts]) => add('fix-' + key, text, ok, why, about, facts));
+    return out;
+  }
+
+  function tnQuestions() {
+    const groups = {};
+    tnStatements().forEach((s) => (groups[s.key] = groups[s.key] || []).push(s));
+    return variants(4, () => {
+      const trueCount = pick([1, 2, 2, 3]);
+      const chosen = [];
+      const about = new Set();
+      const kinds = {};
+      for (const key of shuffle(Object.keys(groups))) {
+        if (chosen.length === 4) break;
+        const kind = key.split('-')[0];
+        if ((kinds[kind] || 0) >= 2) continue;
+        const nTrue = chosen.filter((s) => s.ok).length;
+        const wantTrue = nTrue < trueCount;
+        const wantFalse = chosen.length - nTrue < 4 - trueCount;
+        let options = groups[key].filter((s) => (s.ok ? wantTrue : wantFalse) && !s.about.some((a) => about.has(a)));
+        if (options.some((s) => s.ok) && options.some((s) => !s.ok)) {
+          const truth = Math.random() < 0.5;
+          options = options.filter((s) => s.ok === truth);
+        }
+        if (!options.length) continue;
+        const s = pick(options);
+        chosen.push(s);
+        s.about.forEach((a) => about.add(a));
+        kinds[kind] = (kinds[kind] || 0) + 1;
+      }
+      if (chosen.length < 4) return null;
+      // Искази се виде, па задатак открива (или бар наговештава) све о чему говори.
+      const facts = chosen.flatMap((s) => s.facts);
+      return Tasks.makeGrid(task({
+        id: 'tn-mix-' + chosen.map((s) => s.key).sort().join('_'), category: 'tn', subjects: Array.from(about),
+        asks: facts.filter(notVek), shows: facts,
+        text: 'Означи да ли је исказ тачан (Т) или нетачан (Н).',
+        explanation: chosen.filter((s) => !s.ok).map((s) => s.why).join(' ')
+      }), ['Т', 'Н'], chosen.map((s) => [s.text, s.ok ? 'Т' : 'Н']));
+    });
+  }
+
+  // ---------- 13. Разврстај ----------
+  function razvrstajQuestions() {
+    const grid = (o, columns, rows) => Tasks.makeGrid(task(o), columns, shuffle(rows));
+    return [].concat(
+      variants(3, () => {
+        const ids = [12, 13, 14].flatMap((c) => sample(DATED.filter((x) => century(M[x].builtYear) === c), 2)).sort(byBuilt);
+        return grid({
+          id: 'razv-vekm-' + ids.join('-'), category: 'razvrstaj', subjects: ids, asks: ids.map(F.godina),
+          text: 'Разврстај задужбине по веку у коме су подигнуте.',
+          explanation: ids.map((x) => `${M[x].name} – ${year(x)}`).join('; ') + '.'
+        }, ['12. век', '13. век', '14. век'], ids.map((x) => [M[x].name, `${century(M[x].builtYear)}. век`]));
+      }),
+      variants(3, () => {
+        const kings = RULERS.filter((id) => highestTitle(id) === 'краљ');
+        const ids = ['nemanja', pick(['dusan', 'uros5'])].concat(sample(kings, 3)).sort(byPerson);
+        return grid({
+          id: 'razv-titula-' + ids.join('-'), category: 'razvrstaj', subjects: ids, asks: ids.map(F.titula),
+          text: 'Разврстај владаре по највишој титули коју су носили.',
+          explanation: ids.map((id) => `${name(id)} – ${titlesOf(id)}`).join('; ') + '.'
+        }, TITLES.slice(), ids.map((id) => [name(id), highestTitle(id)]));
+      }),
+      variants(2, () => {
+        const groups = { 'син': sonsOf('nemanja'), 'унук': sonsOf('stefan'), 'праунук': sonsOf('uros1') };
+        const ids = Object.keys(groups).flatMap((rel) => sample(groups[rel], 2));
+        return grid({
+          id: 'razv-loza-' + ids.slice().sort().join('-'), category: 'razvrstaj', subjects: ['nemanja'].concat(ids),
+          asks: ids.flatMap((id) => familyFacts(id, 'nemanja')),
+          text: 'Разврстај: ко је Стефану Немањи син, ко унук, а ко праунук?',
+          explanation: `Синови Стефана Немање: ${listed(groups['син'].map(name))}. ` +
+            `Унуци (синови ${gen('stefan')}): ${listed(groups['унук'].map(name))}. ` +
+            `Праунуци (синови ${gen('uros1')}): ${listed(groups['праунук'].map(name))}.`
+        }, Object.keys(groups), ids.map((id) => [name(id), relation(id, 'nemanja')]));
+      })
+    );
+  }
+
+  // ---------- 14. Упиши одговор (година или век) ----------
+  function upisiQuestions() {
+    const typed = (o, answer, unit, also) => Tasks.makeInput(task(o), answer, unit, also);
+    const out = [];
+    // [одговор, о коме је, питање, објашњење, чињенице које се проверавају, чињенице које открива текст питања]
+    [
+      ['1217', 'stefan', 'Које године је Стефан Првовенчани крунисан за краља?',
+        'Стефан Првовенчани је 1217. године постао први краљ из династије Немањића.',
+        ['prvi-kralj'], ['prvi-kralj', F.titula('stefan')]],
+      ['1219', 'sava', 'Које године је Свети Сава постао први српски архиепископ?',
+        'Свети Сава је 1219. године постао први архиепископ самосталне српске цркве.',
+        ['arhiepiskop'], ['arhiepiskop']],
+      ['1346', 'dusan', 'Које године је Стефан Душан крунисан за цара?',
+        'Стефан Душан је 1346. године у Скопљу крунисан за првог српског цара.',
+        ['prvi-car'], ['prvi-car', F.titula('dusan')]],
+      ['1349', 'dusan', 'Које године је Стефан Душан донео законик?',
+        'Душанов законик донет је 1349. године.',
+        ['zakonik'], ['zakonik']],
+      ['1371', 'uros5', 'Које године је умро Стефан Урош V, последњи владар из династије Немањића?',
+        'Стефан Урош V умро је 1371. године и са њим се завршила владавина Немањића.',
+        ['poslednji', F.vlada('uros5')], ['poslednji']]
+    ].forEach(([answer, id, text, explanation, asks, shows]) => out.push(typed({
+      id: 'upis-fix-' + answer, category: 'upisi', subjects: [id], asks, shows, text, explanation, explainImage: P[id].image
+    }, answer, 'година')));
+
+    // Радослав и Урош V су почели као савладари, па година почетка није једнозначна.
+    // Дечански је крунисан 1322, али је власт преузео већ после Милутинове смрти 1321.
+    RULERS.filter((id) => id !== 'radoslav' && id !== 'uros5').forEach((id) => out.push(typed({
+      id: 'upis-pocetak-' + id, category: 'upisi', subjects: [id], asks: [F.vlada(id)],
+      text: `Које године је ${name(id)} почео да влада?`,
+      explanation: `${name(id)} је био ${reignText(P[id].titles)}.`,
+      explainImage: P[id].image
+    }, reignFrom(id), 'година', id === 'decanski' ? [1321] : [])));
+
+    Object.keys(M).filter((x) => M[x].ktitor.length).forEach((x) => {
+      const m = M[x];
+      const plural = m.ktitor.length > 1;
+      const aux = plural ? 'су' : 'је';
+      const verb = plural ? (m.verbPl || 'подигли') : (m.verb || 'подигао');
+      const c = century(m.builtYear);
+      out.push(typed({
+        id: 'upis-vekm-' + x, category: 'upisi', subjects: [x].concat(m.ktitor),
+        asks: [F.godina(x)], shows: [F.ktitor(x)],
+        text: `У ком веку ${aux} ${ktitorNames(m)} ${verb} ${m.acc}?`,
+        explanation: `${ktitorNames(m)} ${aux} ${verb} ${m.acc} ${m.built} године, а то је ${c}. век.`,
+        explainImage: m.image
+      }, c, 'век'));
+    });
+
+    // Само владари чија је цела владавина у једном веку.
+    RULERS.filter((id) => century(reignFrom(id)) === century(reignTo(id))).forEach((id) => {
+      const c = century(reignFrom(id));
+      out.push(typed({
+        id: 'upis-vekv-' + id, category: 'upisi', subjects: [id], asks: [F.vlada(id), F.vek(id)],
+        text: `У ком веку је владао ${name(id)}?`,
+        explanation: `${name(id)} је био ${reignText(P[id].titles)}, а то је ${c}. век.`,
+        explainImage: P[id].image
+      }, c, 'век'));
+    });
+    return out;
+  }
+
+  const CATEGORY_LABELS = Object.assign({
     vlast: { icon: '👑', label: 'Владавина и титуле' },
     rodjenje: { icon: '🍼', label: 'Рођење' },
     otac: { icon: '👨‍👦', label: 'Отац и његова титула' },
@@ -453,38 +1081,31 @@
     stablo: { icon: '🌳', label: 'Родбина и стабло' },
     'slika-vladar': { icon: '🖼️', label: 'Препознај на фресци' },
     'slika-manastir': { icon: '🏛️', label: 'Препознај задужбину' }
-  };
+  }, Tasks.TASK_LABELS);
 
-  // Распоред категорија у једној игри од 10 питања.
-  const GAME_PLAN = ['vlast', 'vlast', 'rodjenje', 'otac', 'zaduzbina', 'zaduzbina', 'stablo', 'stablo', 'slika-vladar', 'slika-manastir'];
+  // Распоред једне игре од 10 питања: 5 питања са избором (владавина, рођење или отац,
+  // задужбина или стабло и две слике), 3 задатка као на такмичењу и 2 питања у која се
+  // уписује година или век. Ставка са више категорија узима једну од њих.
+  const GAME_PLAN = [
+    'vlast', ['rodjenje', 'otac'], ['zaduzbina', 'stablo'], 'slika-vladar', 'slika-manastir',
+    ['redosled', 'lenta'], ['povezi', 'tabela'], ['vise', 'tn', 'razvrstaj'], 'upisi', 'upisi'
+  ];
 
   function allQuestions() {
-    return [].concat(vlastQuestions(), rodjenjeQuestions(), otacQuestions(), zaduzbinaQuestions(), stabloQuestions(), slikaQuestions())
-      .filter(Boolean);
+    const unique = new Map();
+    [].concat(
+      vlastQuestions(), rodjenjeQuestions(), otacQuestions(), zaduzbinaQuestions(), stabloQuestions(), slikaQuestions(),
+      redosledQuestions(), lentaQuestions(), poveziQuestions(), tabelaQuestions(), viseQuestions(), tnQuestions(),
+      razvrstajQuestions(), upisiQuestions()
+    ).forEach((x) => x && !unique.has(x.id) && unique.set(x.id, x));
+    return Array.from(unique.values());
   }
 
   function generateGame() {
-    const pool = allQuestions();
-    const byCat = {};
-    pool.forEach((x) => (byCat[x.category] = byCat[x.category] || []).push(x));
-    const usedSubjects = new Set();
-    const usedTypes = new Set();
-    const usedIds = new Set();
-    const typeOf = (x) => x.id.split('-').slice(0, 2).join('-');
-    const game = [];
-    shuffle(GAME_PLAN).forEach((cat) => {
-      const candidates = shuffle(byCat[cat] || []).filter((x) => !usedIds.has(x.id));
-      const fresh = (x) => !usedSubjects.has(x.subject);
-      const chosen = candidates.find((x) => fresh(x) && !usedTypes.has(typeOf(x)))
-        || candidates.find(fresh)
-        || candidates[0];
-      if (!chosen) throw new Error(`Нема довољно питања за категорију „${CATEGORY_LABELS[cat].label}“.`);
-      usedIds.add(chosen.id);
-      usedSubjects.add(chosen.subject);
-      usedTypes.add(typeOf(chosen));
-      game.push(chosen);
+    return Tasks.pickRound(GAME_PLAN, allQuestions(), {
+      typeOf: (x) => x.id.split('-').slice(0, 2).join('-'),
+      label: (cat) => CATEGORY_LABELS[cat].label
     });
-    return game;
   }
 
   const api = { generateGame, allQuestions, relation, CATEGORY_LABELS, GAME_PLAN };

@@ -3,50 +3,52 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const Quiz = require('../js/quiz.js');
-const { PERSONS: P, MONASTERIES: M, IMAGE_CREDITS } = require('../js/data.js');
+const Tasks = require('../js/tasks.js');
+const { PERSONS: P, MONASTERIES: M, RULER_ORDER, IMAGE_CREDITS } = require('../js/data.js');
+const { useSeededRandom, checkQuestion, matchesPlan, factConflicts } = require('./check.js');
 
-function useSeededRandom(t, seed) {
-  const original = Math.random;
-  t.after(() => { Math.random = original; });
-  Math.random = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
+const check = (q) => checkQuestion(q, Quiz.CATEGORY_LABELS);
+const person = new Map(Object.entries(P).map(([id, p]) => [p.name, id]));
+const personGen = new Map(Object.entries(P).map(([id, p]) => [p.gen, id]));
+const monastery = new Map(Object.entries(M).map(([id, m]) => [m.name, id]));
+const monasteryAcc = new Map(Object.entries(M).map(([id, m]) => [m.acc, id]));
+const century = (y) => Math.ceil(y / 100);
+const reignFrom = (id) => P[id].titles[0].from;
+const reignTo = (id) => P[id].titles[P[id].titles.length - 1].to;
+const span = (id) => `${reignFrom(id)}–${reignTo(id)}`;
+const held = (id, title) => P[id].titles.some((t) => t.title === title);
+const TITLES = ['велики жупан', 'краљ', 'цар'];
+const highestTitle = (id) => TITLES.filter((t) => held(id, t)).pop();
+const increasing = (list) => list.every((x, i) => i === 0 || x > list[i - 1]);
 
-function checkQuestion(q) {
-  assert.equal(q.options.length, 4, q.id);
-  assert.equal(new Set(q.options).size, 4, q.id);
-  assert.equal(q.options.filter((option) => option === q.answer).length, 1, q.id);
-  for (const text of [q.text, q.explanation, ...q.options]) {
-    assert.equal(typeof text, 'string', q.id);
-    assert.ok(text.trim(), q.id);
-    assert.doesNotMatch(text, /\b(undefined|null|NaN)\b/, q.id);
-  }
-}
-
-test('1000 games have exactly 10 distinct questions and every requested topic', (t) => {
+test('1000 games follow the plan: 5 choice questions, 3 competition tasks and 2 typed answers', (t) => {
   useSeededRandom(t, 20261129);
   const orders = new Set();
   const answerPositions = new Set();
+  const categories = new Set();
   for (let round = 0; round < 1000; round++) {
     const game = Quiz.generateGame();
-    assert.equal(game.length, 10, `round ${round}`);
-    assert.equal(new Set(game.map((q) => q.id)).size, 10, `round ${round}`);
-    const counts = {};
+    const where = `round ${round}: ${game.map((q) => q.id).join(', ')}`;
+    assert.equal(new Set(game.map((q) => q.id)).size, 10, where);
+    assert.ok(matchesPlan(game, Quiz.GAME_PLAN), where);
+    const kinds = { choice: 0, input: 0, task: 0 };
     for (const q of game) {
-      checkQuestion(q);
-      counts[q.category] = (counts[q.category] || 0) + 1;
-      answerPositions.add(q.options.indexOf(q.answer));
+      check(q);
+      categories.add(q.category);
+      const kind = Tasks.kindOf(q);
+      kinds[kind in kinds ? kind : 'task']++;
+      if (kind === 'choice') answerPositions.add(q.options.indexOf(q.answer));
       if (q.category.startsWith('slika-')) assert.ok(q.image, q.id);
+      if (kind === 'input') {
+        for (const other of game) assert.ok(!Tasks.reveals(other, q), `${other.id} shows the answer of ${q.id}`);
+      }
     }
-    assert.deepEqual(counts, {
-      vlast: 2, rodjenje: 1, otac: 1, zaduzbina: 2, stablo: 2,
-      'slika-vladar': 1, 'slika-manastir': 1
-    });
+    assert.deepEqual(kinds, { choice: 5, input: 2, task: 3 }, where);
+    assert.deepEqual(factConflicts(game), [], where);
     orders.add(game.map((q) => q.id).join(','));
   }
-  assert.ok(orders.size > 1, 'new games must not repeat a fixed question order');
+  assert.deepEqual([...categories].sort(), [...new Set(Quiz.GAME_PLAN.flat())].sort());
+  assert.ok(orders.size > 900, 'games must vary');
   assert.equal(answerPositions.size, 4, 'the answer must not stay in one position');
 });
 
@@ -54,7 +56,7 @@ test('all generators produce usable questions, including reigns and both title c
   useSeededRandom(t, 1217);
   for (let round = 0; round < 20; round++) {
     const questions = Quiz.allQuestions();
-    questions.forEach(checkQuestion);
+    questions.forEach(check);
     const find = (id) => {
       const q = questions.find((item) => item.id === id);
       assert.ok(q, id);
@@ -76,7 +78,7 @@ test('all generators produce usable questions, including reigns and both title c
 
 test('birth questions exclude disputed years and do not offer nearby dates as wrong answers', (t) => {
   useSeededRandom(t, 1113);
-  const known = Object.values(P).filter((person) => person.bornYear);
+  const known = Object.values(P).filter((p) => p.bornYear);
   for (let round = 0; round < 20; round++) {
     const questions = Quiz.allQuestions().filter((q) => q.category === 'rodjenje');
     assert.ok(questions.some((q) => q.id.startsWith('rodj-kada-')));
@@ -125,10 +127,10 @@ test('endowment questions cover founders and dates without another valid endowme
         const own = P[q.subject].zaduzbine.map((id) => M[id].name);
         assert.deepEqual(q.options.filter((option) => own.includes(option)), [q.answer], q.id);
       } else {
-        const monastery = M[q.subject];
+        const m = M[q.subject];
         const expected = q.id.startsWith('zad-ko-kada-')
-          ? `${monastery.ktitor.map((id) => P[id].name).join(' и ')}, ${monastery.built}`
-          : monastery.built;
+          ? `${m.ktitor.map((id) => P[id].name).join(' и ')}, ${m.built}`
+          : m.built;
         assert.equal(q.answer, expected, q.id);
       }
     }
@@ -163,9 +165,137 @@ test('family questions distinguish direction, generations and brothers from succ
   assert.equal(questions.find((q) => q.id === 'stablo-deda-dusan').answer, P.milutin.name);
   assert.match(questions.find((q) => q.id === 'stablo-sin-nemanja').explanation, /Вукан/);
   for (const q of questions.filter((item) => item.id.startsWith('stablo-sin-'))) {
-    const sons = Object.values(P).filter((person) => person.father === q.subject).map((person) => person.name);
+    const sons = Object.values(P).filter((p) => p.father === q.subject).map((p) => p.name);
     assert.deepEqual(q.options.filter((option) => sons.includes(option)), [q.answer], q.id);
   }
+});
+
+test('ordering, timeline and matching tasks agree with the data', (t) => {
+  useSeededRandom(t, 1282);
+  for (let round = 0; round < 20; round++) {
+    for (const q of Quiz.allQuestions().filter((x) => x.kind === 'slots' && x.layout !== 'table')) {
+      const answers = q.slots.map((s) => s.answer);
+      const extra = q.bank.filter((b) => !answers.includes(b));
+      if (q.id.startsWith('red-vladari-')) {
+        const ids = answers.map((n) => person.get(n));
+        assert.ok(increasing(ids.map((id) => RULER_ORDER.indexOf(id))) && !ids.includes(undefined), q.id);
+      } else if (q.id.startsWith('red-rodj-')) {
+        assert.ok(increasing(answers.map((n) => P[person.get(n)].bornYear)), q.id);
+      } else if (q.id.startsWith('red-zad-')) {
+        assert.ok(increasing(answers.map((n) => M[monastery.get(n)].builtYear)), q.id);
+      } else if (q.id.startsWith('lenta-zad-')) {
+        for (const s of q.slots) assert.equal(M[monastery.get(s.answer)].built, s.label, q.id);
+        assert.ok(!q.slots.some((s) => s.label === M[monastery.get(extra[0])].built), q.id);
+      } else if (q.id.startsWith('povezi-ktitor-')) {
+        for (const s of q.slots) assert.deepEqual(M[monastery.get(s.label)].ktitor.map((id) => P[id].name), [s.answer], q.id);
+        assert.ok(q.slots.every((s) => !M[monastery.get(s.label)].ktitor.includes(person.get(extra[0]))), q.id);
+      } else if (q.id.startsWith('povezi-vlada-')) {
+        for (const s of q.slots) assert.equal(s.answer, span(person.get(s.label)), q.id);
+      } else if (q.id.startsWith('povezi-rod-')) {
+        for (const s of q.slots) {
+          const [, a, b] = s.label.match(/^(.+) је ___ (.+)\.$/);
+          assert.equal(Quiz.relation(person.get(a), personGen.get(b)), s.answer, q.id);
+        }
+      } else if (!q.id.startsWith('lenta-dog-')) {
+        assert.fail(`${q.id}: unchecked task`);
+      }
+    }
+  }
+});
+
+test('every blank in a table has exactly one fitting item among the offered ones', (t) => {
+  useSeededRandom(t, 1321);
+  // Да ли је ред табеле тачан: [задужбина, ктитор, година] или [владар, отац, владавина].
+  const rowIsTrue = (q, [a, b, c]) => {
+    if (q.id.startsWith('tabela-zad-')) {
+      const m = M[monastery.get(a)];
+      return Boolean(m) && m.ktitor.includes(person.get(b)) && m.built === c;
+    }
+    const id = person.get(a);
+    return Boolean(id) && P[id].father === person.get(b) && P[id].titles.length > 0 && span(id) === c;
+  };
+  // Задужбина вишка која би одговарала празном пољу ретко се појави, па се пробају многе табеле.
+  for (let round = 0; round < 300; round++) {
+    for (const q of Quiz.allQuestions().filter((x) => x.category === 'tabela')) {
+      const blanks = [];
+      q.cells.forEach((row, r) => row.forEach((cell, col) => cell === null && blanks.push([r, col])));
+      assert.equal(blanks.length, q.slots.length, q.id);
+      blanks.forEach(([r, col], i) => {
+        const fits = q.bank.filter((item) => rowIsTrue(q, q.cells[r].map((cell, j) => (j === col ? item : cell))));
+        assert.deepEqual(fits, [q.slots[i].answer], `${q.id}: ${q.slots[i].label}`);
+      });
+    }
+  }
+});
+
+test('tasks with several answers, true/false statements and sorting agree with the data', (t) => {
+  useSeededRandom(t, 1371);
+  const TITLE_OF = { 'великог жупана': 'велики жупан', 'краља': 'краљ', 'цара': 'цар', car: 'цар', zupan: 'велики жупан', kralj: 'краљ' };
+  const multiTruth = {
+    'vise-sinovi': (o, f) => P[person.get(o)].father === f,
+    'vise-zad': (o, r) => P[r].zaduzbine.includes(monastery.get(o)),
+    'vise-titula': (o, key) => held(person.get(o), TITLE_OF[key]),
+    'vise-vekv': (o, c) => century(reignFrom(person.get(o))) === Number(c),
+    'vise-vekm': (o, c) => century(M[monastery.get(o)].builtYear) === Number(c)
+  };
+  // Искази у задацима Т/Н; утврђени искази о појединим догађајима проверавају се у тексту задатка.
+  const statements = [
+    [/^(.+) је носио титулу (.+)\.$/, (a, b) => held(person.get(a), TITLE_OF[b])],
+    [/^(.+) је подигао (.+)\.$/, (a, b) => M[monasteryAcc.get(b)].ktitor.includes(person.get(a))],
+    [/^(.+) је отац (.+)\.$/, (a, b) => P[personGen.get(b)].father === person.get(a)],
+    [/^(.+) је почео да влада (\d+)\. године\.$/, (a, y) => reignFrom(person.get(a)) === Number(y)]
+  ];
+  const gridTruth = {
+    'razv-vekm': (label) => `${century(M[monastery.get(label)].builtYear)}. век`,
+    'razv-titula': (label) => highestTitle(person.get(label)),
+    'razv-loza': (label) => Quiz.relation(person.get(label), 'nemanja')
+  };
+  const checkedStatements = new Set();
+  for (let round = 0; round < 20; round++) {
+    for (const q of Quiz.allQuestions()) {
+      const type = q.id.split('-').slice(0, 2).join('-');
+      if (q.kind === 'multi') {
+        const param = q.id.slice(type.length + 1);
+        for (const o of q.options) assert.equal(multiTruth[type](o, param), q.answers.includes(o), `${q.id}: ${o}`);
+      } else if (q.kind === 'grid' && q.category === 'tn') {
+        for (const row of q.rows) {
+          const match = statements.find(([re]) => re.test(row.label));
+          if (!match) continue;
+          const [, a, b] = row.label.match(match[0]);
+          assert.equal(match[1](a, b) ? 'Т' : 'Н', row.answer, `${q.id}: ${row.label}`);
+          checkedStatements.add(row.label);
+        }
+      } else if (q.kind === 'grid') {
+        for (const row of q.rows) assert.equal(gridTruth[type](row.label), row.answer, `${q.id}: ${row.label}`);
+      }
+    }
+  }
+  assert.ok(checkedStatements.size > 100, 'true/false statements must be checked');
+});
+
+test('typed answers agree with the data and only ask about a single century', () => {
+  const questions = Quiz.allQuestions().filter((q) => q.category === 'upisi');
+  for (const q of questions) {
+    const id = q.id.replace(/^upis-\w+-/, '');
+    let expected;
+    if (q.id.startsWith('upis-pocetak-')) expected = reignFrom(id);
+    else if (q.id.startsWith('upis-vekm-')) expected = century(M[id].builtYear);
+    else if (q.id.startsWith('upis-vekv-')) {
+      expected = century(reignFrom(id));
+      assert.equal(century(reignTo(id)), expected, q.id);
+    } else {
+      assert.match(q.id, /^upis-fix-\d+$/);
+      expected = Number(id);
+      assert.match(q.explanation, new RegExp(`${id}\\.`), q.id);
+    }
+    assert.equal(q.accept[0], String(expected), q.id);
+    assert.equal(Tasks.grade(q, q.answer).score, 1, q.id);
+  }
+  const fixed = (year) => questions.find((q) => q.id === 'upis-fix-' + year);
+  assert.ok(P.stefan.titles.some((x) => x.title === 'краљ' && x.from === 1217) && fixed(1217));
+  assert.ok(P.dusan.titles.some((x) => x.title === 'цар' && x.from === 1346) && fixed(1346));
+  assert.ok(reignTo('uros5') === 1371 && fixed(1371));
+  assert.deepEqual(questions.find((q) => q.id === 'upis-pocetak-decanski').accept, ['1322', '1321']);
 });
 
 test('image questions identify their actual subject and every referenced image has a local file and credit', () => {
@@ -179,10 +309,11 @@ test('image questions identify their actual subject and every referenced image h
       assert.equal(q.image, P[q.subject].image, q.id);
       assert.equal(q.answer, P[q.subject].name, q.id);
     } else if (q.category === 'slika-manastir') {
-      const monastery = M[q.subject];
-      assert.equal(q.image, monastery.image, q.id);
-      assert.equal(q.answer, q.id.startsWith('slika-ktitor-')
-        ? P[monastery.ktitor[0]].name : monastery.name, q.id);
+      const m = M[q.subject];
+      assert.equal(q.image, m.image, q.id);
+      assert.equal(q.answer, q.id.startsWith('slika-ktitor-') ? P[m.ktitor[0]].name : m.name, q.id);
+    } else if (Tasks.kindOf(q) !== 'choice') {
+      assert.equal(q.image, null, q.id);
     }
   }
   for (const key of images) {
@@ -196,13 +327,13 @@ test('image questions identify their actual subject and every referenced image h
 });
 
 test('a missing image category fails explicitly instead of returning a shorter game', (t) => {
-  const images = Object.entries(P).map(([id, person]) => [id, person.image]);
+  const images = Object.entries(P).map(([id, p]) => [id, p.image]);
   t.after(() => {
     for (const [id, image] of images) {
       if (image === undefined) delete P[id].image;
       else P[id].image = image;
     }
   });
-  for (const person of Object.values(P)) person.image = null;
+  for (const p of Object.values(P)) p.image = null;
   assert.throws(() => Quiz.generateGame(), /Препознај на фресци/);
 });

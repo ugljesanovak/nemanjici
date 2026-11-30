@@ -5,7 +5,7 @@
 
 importScripts('js/data.js');
 
-const CACHE = 'nemanjici-v1';
+const CACHE = 'nemanjici-v2';
 const NETWORK_TIMEOUT_MS = 4000;
 
 // Слике се читају из IMAGE_CREDITS, па нова слика не мора посебно да се дописује овде.
@@ -15,6 +15,7 @@ const APP_FILES = [
   'manifest.webmanifest',
   'css/style.css',
   'js/data.js',
+  'js/tasks.js',
   'js/quiz.js',
   'js/bonus.js',
   'js/app.js',

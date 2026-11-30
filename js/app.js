@@ -8,6 +8,8 @@
   const RULERS = window.RULER_ORDER;
   const Quiz = window.Quiz;
   const Bonus = window.Bonus;
+  const Tasks = window.Tasks;
+  const fmt = Tasks.formatScore;
   const BEST_KEYS = { main: 'nemanjici-best', bonus: 'nemanjici-bonus-best' };
 
   const $ = (id) => document.getElementById(id);
@@ -33,6 +35,25 @@
   const reignText = (titles) => titles.map((t) => `${t.title} (${t.from}–${t.to})`).join(', затим ');
   const ktitorText = (m) => (m.ktitor.length ? m.ktitor.map((k) => P[k].name).join(' и ') : m.ktitorText);
 
+  // Меке цртице (U+00AD) између слогова дужих речи, да се у уским колонама табеле реч
+  // прелама као „Прво-венчани“, а не насумично. Цртица се види само тамо где се реч преломи.
+  const VOWEL = /[аеиоуАЕИОУ]/;
+  const hyph = (text) => String(text).replace(/\p{L}{6,}/gu, (w) => {
+    const cuts = new Set();
+    const canMove = (k) => k > 2 && !VOWEL.test(w[k - 1]) && VOWEL.test(w.slice(0, k - 1));
+    for (let i = 2; i <= w.length - 2; i++) {
+      if (VOWEL.test(w[i]) || !VOWEL.test(w[i + 1]) || !VOWEL.test(w.slice(0, i))) continue;
+      let cut = i;
+      // Сугласничке групе прелазе заједно у нови ред: „Ан-дро-ник“, „Бу-гар-ска“, „хри-шћан-ство“.
+      if (/[лљрвЛЉРВ]/.test(w[cut]) && canMove(cut) && !/[јлљмнњрвЈЛЉМНЊРВ]/.test(w[cut - 1])) cut--;
+      if (canMove(cut) && /[жзсшЖЗСШ]/.test(w[cut - 1])) cut--;
+      cuts.add(cut);
+    }
+    let out = '';
+    for (let i = 0; i < w.length; i++) out += (cuts.has(i) ? '\u00AD' : '') + w[i];
+    return out;
+  });
+
   // Потпис испод слике (аутор и лиценца). Линк ка извору се приказује само када
   // `withSource` – у питању би назив фајла могао да ода одговор.
   function credit(key, withSource) {
@@ -46,9 +67,10 @@
     );
   }
 
+  // Резултат може да буде и децималан (делимично тачни задаци), нпр. 7,5.
   function readBest(mode) {
     try {
-      const v = parseInt(localStorage.getItem(BEST_KEYS[mode]), 10);
+      const v = parseFloat(localStorage.getItem(BEST_KEYS[mode]));
       return Number.isFinite(v) ? v : null;
     } catch (e) {
       return null;
@@ -98,15 +120,16 @@
     const node = $('best-score');
     node.hidden = best === null && bonusBest === null;
     node.textContent = [
-      best !== null ? `🏅 Твој најбољи резултат: ${best}/10` : '',
-      bonusBest !== null ? `⭐ Бонус питања: ${bonusBest}/10` : ''
+      best !== null ? `🏅 Твој најбољи резултат: ${fmt(best)}/10` : '',
+      bonusBest !== null ? `⭐ Бонус питања: ${fmt(bonusBest)}/10` : ''
     ].filter(Boolean).join(' · ');
   }
 
   // ---------- Игра ----------
 
-  const state = { mode: 'main', questions: [], index: 0, score: 0, answered: false, wrong: [] };
+  const state = { mode: 'main', questions: [], index: 0, score: 0, answered: false, review: [], view: null };
   const labelsFor = (mode) => (mode === 'bonus' ? Bonus : Quiz).CATEGORY_LABELS;
+  const kindOf = Tasks.kindOf;
 
   function startGame(mode) {
     try {
@@ -119,7 +142,7 @@
     state.mode = mode;
     state.index = 0;
     state.score = 0;
-    state.wrong = [];
+    state.review = [];
     state.questions.forEach((q) => {
       [q.image, q.explainImage].filter(Boolean).forEach((k) => { new Image().src = imgSrc(k); });
     });
@@ -127,13 +150,284 @@
     renderQuestion();
   }
 
+  // Кратко упутство испод питања, према врсти задатка.
+  function taskHint(q) {
+    const kind = kindOf(q);
+    if (kind === 'multi') {
+      const n = q.answers.length;
+      const count = n === 1 ? 'Тачан је 1 одговор' : n <= 4 ? `Тачна су ${n} одговора` : `Тачних одговора има ${n}`;
+      return `Означи све тачне одговоре. ${count}. Пази: сваки погрешно означен одговор поништава један тачан.`;
+    }
+    if (kind === 'grid') {
+      return q.category === 'tn'
+        ? 'За сваки исказ изабери Т (тачно) или Н (нетачно).'
+        : 'За сваки ред изабери где припада.';
+    }
+    if (kind === 'slots') {
+      const clear = 'Ако погрешиш, додирни попуњено поље да га испразниш.';
+      if (q.layout === 'order') return `Додирни појмове редом, од првог до последњег. ${clear}`;
+      const extra = q.bank.length - q.slots.length;
+      const extraText = extra === 0 ? ''
+        : extra === 1 ? ' Један понуђени појам је вишак.'
+          : extra === 2 ? ' Два понуђена појма су вишак.'
+            : ' Неки понуђени појмови су вишак.';
+      return `Додирни поље, па појам који иде у њега.${extraText} ${clear}`;
+    }
+    if (kind === 'input') {
+      return { година: 'Упиши годину бројем.', век: 'Упиши век арапским или римским бројем.' }[q.unit]
+        || 'Упиши одговор бројем.';
+    }
+    return '';
+  }
+
+  // Сваки приказ задатка враћа { response(), complete(), reveal(result, response) }.
+  // Код питања са једним тачним одговором додир одмах предаје одговор, а код осталих дугме „Провери“.
+
+  function renderChoice(q, area) {
+    area.className = 'options' + (q.options.some((o) => o.length > 34) ? ' long' : '');
+    const buttons = q.options.map((o, i) =>
+      el('button', { class: 'option', type: 'button', onclick: () => submit(o) },
+        el('span', { class: 'key', 'aria-hidden': 'true' }, String(i + 1)),
+        el('span', null, o)));
+    area.replaceChildren(...buttons);
+    return {
+      response: () => null,
+      complete: () => false,
+      reveal(result, response) {
+        buttons.forEach((b, j) => {
+          b.disabled = true;
+          if (q.options[j] === q.answer) b.classList.add('correct');
+          else if (q.options[j] === response) b.classList.add('wrong');
+          else b.classList.add('dim');
+        });
+      }
+    };
+  }
+
+  function renderMulti(q, area) {
+    area.className = 'options' + (q.options.some((o) => o.length > 34) ? ' long' : '');
+    const chosen = new Set();
+    const buttons = q.options.map((o, i) => el('button', {
+      class: 'option box',
+      type: 'button',
+      'aria-pressed': 'false',
+      onclick: (e) => {
+        if (state.answered) return;
+        if (chosen.has(i)) chosen.delete(i);
+        else chosen.add(i);
+        e.currentTarget.classList.toggle('on', chosen.has(i));
+        e.currentTarget.setAttribute('aria-pressed', String(chosen.has(i)));
+        updateCheck();
+      }
+    }, el('span', { class: 'tick', 'aria-hidden': 'true' }), el('span', null, o)));
+    area.replaceChildren(...buttons);
+    return {
+      response: () => q.options.filter((_, i) => chosen.has(i)),
+      complete: () => chosen.size > 0,
+      reveal() {
+        buttons.forEach((b, i) => {
+          const right = q.answers.includes(q.options[i]);
+          b.disabled = true;
+          if (chosen.has(i)) b.classList.add(right ? 'correct' : 'wrong');
+          else b.classList.add(right ? 'missed' : 'dim');
+        });
+      }
+    };
+  }
+
+  // Т/Н и разврставање: у сваком реду бира се једна колона.
+  function renderGrid(q, area) {
+    area.className = 'grid-task' + (q.columns.every((c) => c.length <= 3) ? ' compact' : '');
+    const picks = q.rows.map(() => null);
+    const rows = q.rows.map((r, i) => {
+      const buttons = q.columns.map((c) => el('button', {
+        class: 'seg-btn',
+        type: 'button',
+        'aria-pressed': 'false',
+        onclick: () => {
+          if (state.answered) return;
+          picks[i] = c;
+          buttons.forEach((b, j) => {
+            b.classList.toggle('on', q.columns[j] === c);
+            b.setAttribute('aria-pressed', String(q.columns[j] === c));
+          });
+          updateCheck();
+        }
+      }, c));
+      const node = el('div', { class: 'grid-row' },
+        el('div', { class: 'grid-label' }, r.label),
+        el('div', { class: 'seg', role: 'group', 'aria-label': r.label }, buttons));
+      return { node, buttons };
+    });
+    area.replaceChildren(...rows.map((r) => r.node));
+    return {
+      response: () => picks.slice(),
+      complete: () => picks.every((p) => p !== null),
+      reveal() {
+        rows.forEach(({ node, buttons }, i) => {
+          const right = q.rows[i].answer;
+          node.classList.add(picks[i] === right ? 'ok' : 'bad');
+          buttons.forEach((b, j) => {
+            const c = q.columns[j];
+            b.disabled = true;
+            if (c === picks[i]) b.classList.add(c === right ? 'correct' : 'wrong');
+            else if (c === right) b.classList.add('missed');
+          });
+        });
+      }
+    };
+  }
+
+  function slotsLayout(q, slots) {
+    if (q.layout === 'table') {
+      let k = 0;
+      return el('div', { class: 'table-wrap' }, el('table', { class: 'fill-table' },
+        el('thead', null, el('tr', null, q.headers.map((h) => el('th', { scope: 'col' }, hyph(h))))),
+        el('tbody', null, q.cells.map((row) => el('tr', null,
+          row.map((cell) => el('td', null, cell === null ? slots[k++] : hyph(cell))))))));
+    }
+    if (q.layout === 'timeline' || q.layout === 'order') {
+      const [list, item, mark] = q.layout === 'timeline'
+        ? ['timeline', 'tl-item', 'tl-year']
+        : ['order-list', 'ord-item', 'ord-num'];
+      return el('ol', { class: list }, q.slots.map((s, i) =>
+        el('li', { class: item }, el('span', { class: mark }, s.label), slots[i])));
+    }
+    return el('div', { class: 'pairs' }, q.slots.map((s, i) =>
+      el('div', { class: 'pair' }, el('div', { class: 'pair-label' }, s.label), slots[i])));
+  }
+
+  // Повежи, лента времена, поређај и табела: појам из понуде иде у означено (активно) поље.
+  // Памте се индекси појмова, јер исти појам може да буде понуђен и више пута.
+  function renderSlots(q, area) {
+    area.className = 'slots-task';
+    const filled = q.slots.map(() => null);
+    let active = 0;
+    const show = q.layout === 'table' ? hyph : (s) => s;
+
+    const slots = q.slots.map((s, i) => el('button', { class: 'slot', type: 'button', onclick: () => tapSlot(i) }));
+    const chips = q.bank.map((b, j) => el('button', { class: 'chip-btn', type: 'button', onclick: () => tapChip(j) }, b));
+
+    // Понуђени појмови стоје одмах испод реда са пољем које се попуњава, да би се и на малом
+    // телефону видели заједно. Кад су сва поља попуњена, нестају.
+    const bank = el('div', { class: 'bank' },
+      el('p', { class: 'bank-title' }, 'Понуђено:'),
+      el('div', { class: 'chips' }, chips));
+    const holder = q.layout === 'table'
+      ? el('tr', { class: 'bank-row' }, el('td', { colspan: q.headers.length }, bank))
+      : q.layout === 'pairs' ? bank : el('li', { class: 'bank-item' }, bank);
+
+    function tapSlot(i) {
+      if (state.answered) return;
+      filled[i] = null;
+      active = i;
+      paint();
+      // Ако понуђени појмови испадну испод екрана, помери страну колико сме, а да поље остане видљиво.
+      const below = bank.getBoundingClientRect().bottom + 12 - window.innerHeight;
+      const room = slots[i].getBoundingClientRect().top - 12;
+      if (below > 0 && room > 0) window.scrollBy(0, Math.min(below, room));
+    }
+
+    function tapChip(j) {
+      if (state.answered || filled.includes(j)) return;
+      if (active < 0 || filled[active] !== null) active = filled.indexOf(null);
+      if (active < 0) return;
+      const bankTop = bank.getBoundingClientRect().top;
+      filled[active] = j;
+      const n = filled.length;
+      let next = -1;
+      for (let k = 1; k <= n && next < 0; k++) {
+        if (filled[(active + k) % n] === null) next = (active + k) % n;
+      }
+      active = next;
+      paint();
+      // Понуђени појмови остају на истом месту на екрану, а следеће поље дође одмах изнад њих.
+      if (holder.isConnected) window.scrollBy(0, bank.getBoundingClientRect().top - bankTop);
+    }
+
+    function paint() {
+      slots.forEach((b, i) => {
+        const j = filled[i];
+        b.classList.toggle('filled', j !== null);
+        b.classList.toggle('active', i === active);
+        b.replaceChildren(j !== null
+          ? el('span', { class: 'val' }, show(q.bank[j]))
+          : el('span', { class: 'ph' }, i !== active ? '…' : q.layout === 'table' ? '↓' : 'изабери ↓'));
+        b.setAttribute('aria-label', `${q.slots[i].label}: ${j !== null ? q.bank[j] : 'празно'}`);
+      });
+      chips.forEach((c, j) => { c.disabled = filled.includes(j); });
+      if (active < 0) holder.remove();
+      else slots[active].closest('tr, li, .pair').after(holder);
+      updateCheck();
+    }
+
+    area.replaceChildren(slotsLayout(q, slots));
+    paint();
+
+    return {
+      response: () => filled.map((j) => (j === null ? null : q.bank[j])),
+      complete: () => filled.every((j) => j !== null),
+      reveal(result) {
+        holder.remove();
+        slots.forEach((b, i) => {
+          const it = result.items[i];
+          b.disabled = true;
+          b.classList.remove('active');
+          b.classList.add(it.ok ? 'ok' : 'bad');
+          b.replaceChildren(el('span', { class: 'val' }, it.yours ? show(it.yours) : '—'));
+          if (!it.ok) b.append(el('span', { class: 'fix' }, `✓ ${show(it.right)}`));
+          b.setAttribute('aria-label', `${it.label}: ${it.yours || 'празно'}${it.ok ? ' – тачно' : `, тачно је: ${it.right}`}`);
+        });
+        chips.forEach((c) => { c.disabled = true; });
+      }
+    };
+  }
+
+  function renderInput(q, area) {
+    area.className = 'typed';
+    const input = el('input', {
+      type: 'text',
+      inputmode: 'numeric',
+      autocomplete: 'off',
+      autocorrect: 'off',
+      autocapitalize: 'off',
+      spellcheck: 'false',
+      enterkeyhint: 'done',
+      maxlength: '12',
+      'aria-label': 'Твој одговор',
+      oninput: updateCheck,
+      onkeydown: (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        checkAnswer();
+      }
+    });
+    const unit = { година: '. године', век: '. век' }[q.unit];
+    area.replaceChildren(el('div', { class: 'typed-row' }, input, unit ? el('span', { class: 'unit' }, unit) : null));
+    // На телефону би тастатура одмах прекрила питање, па се поље бира додиром.
+    if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+      setTimeout(() => input.focus({ preventScroll: true }), 0);
+    }
+    return {
+      response: () => input.value,
+      complete: () => input.value.trim() !== '',
+      reveal(result) {
+        input.disabled = true;
+        input.classList.add(result.score === 1 ? 'ok' : 'bad');
+      }
+    };
+  }
+
+  const RENDERERS = { choice: renderChoice, multi: renderMulti, grid: renderGrid, slots: renderSlots, input: renderInput };
+
   function renderQuestion() {
     const q = state.questions[state.index];
     const total = state.questions.length;
     state.answered = false;
+    state.view = null;
 
     $('q-number').textContent = `${state.mode === 'bonus' ? '⭐ Бонус' : 'Питање'} ${state.index + 1}/${total}`;
-    $('q-score').textContent = `⭐ ${state.score}`;
+    $('q-score').textContent = `⭐ ${fmt(state.score)}`;
     $('q-progress').style.width = `${(state.index / total) * 100}%`;
 
     const cat = labelsFor(state.mode)[q.category];
@@ -149,44 +443,58 @@
     }
 
     $('q-text').textContent = q.text;
+    const hint = taskHint(q);
+    $('q-hint').hidden = !hint;
+    $('q-hint').textContent = hint;
 
-    const opts = $('q-options');
-    // Дугачки одговори (реченице, низови догађаја) лакше се читају један испод другог.
-    opts.classList.toggle('long', q.options.some((o) => o.length > 34));
-    opts.replaceChildren(...q.options.map((o, i) =>
-      el('button', { class: 'option', 'data-index': i, onclick: () => answer(i) },
-        el('span', { class: 'key', 'aria-hidden': 'true' }, String(i + 1)),
-        el('span', null, o))
-    ));
+    state.view = RENDERERS[kindOf(q)](q, $('q-options'));
+    $('q-check').hidden = kindOf(q) === 'choice';
+    updateCheck();
 
     $('q-feedback').hidden = true;
     $('q-next').textContent = state.index + 1 < total ? 'Следеће питање →' : 'Погледај резултат 🏁';
     window.scrollTo(0, 0);
   }
 
+  function updateCheck() {
+    $('q-check').disabled = !(state.view && state.view.complete());
+  }
+
+  function checkAnswer() {
+    if (!state.answered && state.view && state.view.complete()) submit(state.view.response());
+  }
+
   const PRAISE = ['Тачно! 🎉', 'Браво! ⭐', 'Одлично! 👏', 'Тако је! ✅', 'Супер! 🌟'];
 
-  function answer(i) {
+  function verdictFor(q, result) {
+    if (result.score === 1) return { cls: 'ok', text: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
+    if (result.score > 0) {
+      const wrong = result.wrongPicks ? `, погрешно означено: ${result.wrongPicks}` : '';
+      return { cls: 'part', text: `Делимично тачно: ${result.correct} од ${result.total}${wrong} (+${fmt(result.score)} ⭐)` };
+    }
+    const kind = kindOf(q);
+    if (kind === 'choice' || kind === 'input') return { cls: 'bad', text: `Нетачно 😕 Тачан одговор је: ${q.answer}` };
+    if (kind === 'multi' && result.correct > 0) {
+      return { cls: 'bad', text: 'Нетачно 😕 Погрешно означени одговори поништили су тачне. Погледај тачне одговоре изнад.' };
+    }
+    return { cls: 'bad', text: 'Нетачно 😕 Погледај тачне одговоре изнад.' };
+  }
+
+  // Оцењује одговор (и делимично тачан доноси део поена) и приказује објашњење.
+  function submit(response) {
     if (state.answered) return;
     state.answered = true;
     const q = state.questions[state.index];
-    const chosen = q.options[i];
-    const ok = chosen === q.answer;
-    if (ok) state.score++;
-    else state.wrong.push({ q, chosen });
+    const result = Tasks.grade(q, response);
+    state.score += result.score;
+    if (result.score < 1) state.review.push({ q, result });
+    state.view.reveal(result, response);
+    $('q-check').hidden = true;
 
-    $('q-options').querySelectorAll('.option').forEach((b, j) => {
-      b.disabled = true;
-      if (q.options[j] === q.answer) b.classList.add('correct');
-      else if (j === i) b.classList.add('wrong');
-      else b.classList.add('dim');
-    });
-
+    const v = verdictFor(q, result);
     const verdict = $('q-verdict');
-    verdict.className = 'verdict ' + (ok ? 'ok' : 'bad');
-    verdict.textContent = ok
-      ? PRAISE[Math.floor(Math.random() * PRAISE.length)]
-      : `Нетачно 😕 Тачан одговор је: ${q.answer}`;
+    verdict.className = 'verdict ' + v.cls;
+    verdict.textContent = v.text;
     $('q-explanation').textContent = q.explanation;
 
     const exImg = $('q-explain-img');
@@ -195,7 +503,7 @@
     if (showEx) exImg.src = imgSrc(q.explainImage);
     if (q.image) $('q-credit').replaceChildren(credit(q.image, true) || '');
 
-    $('q-score').textContent = `⭐ ${state.score}`;
+    $('q-score').textContent = `⭐ ${fmt(state.score)}`;
     $('q-progress').style.width = `${((state.index + 1) / state.questions.length) * 100}%`;
 
     const fb = $('q-feedback');
@@ -227,20 +535,49 @@
     return '💪 Не одустај! Свака нова рунда доноси нова питања.';
   }
 
+  // Шта је требало одговорити: код задатака са више делова само делови који нису били тачни.
+  function reviewItem({ q, result }) {
+    const kind = kindOf(q);
+    const img = q.image || q.explainImage;
+    let body;
+    if (kind === 'choice' || kind === 'input') {
+      body = el('p', { class: 'ra' },
+        el('span', { class: 'yours' }, result.items[0].yours || '—'), ' → ', el('span', { class: 'right' }, q.answer));
+    } else if (kind === 'multi') {
+      const wrong = result.items.filter((x) => x.yours && !x.right).map((x) => x.label);
+      body = [
+        el('p', { class: 'ra' }, 'Тачни одговори: ', el('span', { class: 'right' }, q.answers.join(', '))),
+        wrong.length ? el('p', { class: 'ra' }, 'Погрешно означено: ', el('span', { class: 'yours' }, wrong.join(', '))) : null
+      ];
+    } else {
+      body = el('ul', { class: 'ritems' }, result.items.filter((x) => !x.ok).map((x) =>
+        el('li', null, `${x.label} – `,
+          x.yours ? [el('span', { class: 'yours' }, x.yours), ' → '] : null,
+          el('span', { class: 'right' }, x.right))));
+    }
+    return el('li', null,
+      img ? el('img', { src: imgSrc(img), alt: '' }) : null,
+      el('p', { class: 'rq' }, q.text),
+      body,
+      result.score > 0 ? el('p', { class: 'rs' }, `Освојено ${fmt(result.score)} од 1 ⭐`) : null,
+      el('p', { class: 'rx' }, q.explanation));
+  }
+
   function endGame() {
     const total = state.questions.length;
-    const score = state.score;
+    // Збир делимичних поена (нпр. 1/3 + 2/3) може да има ситну грешку у последњој децимали.
+    const score = Math.round(state.score * 100) / 100;
     const bonus = state.mode === 'bonus';
     go('end');
 
     $('end-title').textContent = bonus ? 'Крај бонус рунде!' : 'Крај игре!';
     $('end-menu-main').hidden = bonus;
     $('end-menu-bonus').hidden = !bonus;
-    $('end-score').textContent = score;
+    $('end-score').textContent = fmt(score);
     $('end-total').textContent = total;
     $('end-message').textContent = (bonus ? bonusEndMessage : endMessage)(score / total);
 
-    const filled = Math.floor((score / total) * 5);
+    const filled = Math.floor((score / total) * 5 + 1e-9);
     $('end-stars').replaceChildren(...Array.from({ length: 5 }, (_, i) =>
       el('span', { class: i < filled ? '' : 'off', style: `animation-delay:${i * 0.12}s` }, '⭐')));
 
@@ -252,20 +589,12 @@
       record.textContent = best === null ? '' : '🌟 Нови рекорд!';
       record.hidden = best === null;
     } else {
-      record.textContent = `Твој најбољи резултат${bonus ? ' у бонус питањима' : ''}: ${best}/10`;
+      record.textContent = `Твој најбољи резултат${bonus ? ' у бонус питањима' : ''}: ${fmt(best)}/10`;
     }
 
     const review = $('end-review');
-    review.hidden = state.wrong.length === 0;
-    $('end-review-list').replaceChildren(...state.wrong.map(({ q, chosen }) => {
-      const img = q.image || q.explainImage;
-      return el('li', null,
-        img ? el('img', { src: imgSrc(img), alt: '' }) : null,
-        el('p', { class: 'rq' }, q.text),
-        el('p', { class: 'ra' },
-          el('span', { class: 'yours' }, chosen), ' → ', el('span', { class: 'right' }, q.answer)),
-        el('p', { class: 'rx' }, q.explanation));
-    }));
+    review.hidden = state.review.length === 0;
+    $('end-review-list').replaceChildren(...state.review.map(reviewItem));
   }
 
   function quitGame() {
@@ -273,10 +602,13 @@
     if (window.confirm('Да ли желиш да прекинеш игру?')) go('home');
   }
 
+  // Тастери 1–4 бирају одговор код питања са четири понуђена одговора.
   document.addEventListener('keydown', (e) => {
     if (current !== 'quiz' || state.answered || e.altKey || e.ctrlKey || e.metaKey) return;
+    const q = state.questions[state.index];
+    if (kindOf(q) !== 'choice') return;
     const n = parseInt(e.key, 10);
-    if (n >= 1 && n <= 4) answer(n - 1);
+    if (n >= 1 && n <= q.options.length) submit(q.options[n - 1]);
   });
 
   // ---------- Упознај Немањиће ----------
@@ -399,7 +731,8 @@
     credits: openCredits,
     home: () => go('home'),
     quit: quitGame,
-    next: nextQuestion
+    next: nextQuestion,
+    check: checkAnswer
   };
 
   document.addEventListener('click', (e) => {
