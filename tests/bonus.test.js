@@ -53,6 +53,9 @@ test('every bonus question is valid and ordering tasks offer only other orders o
         for (const option of q.options) {
           assert.deepEqual(option.split(' → ').sort(), def.order.slice().sort(), q.id);
         }
+      } else if (q.category === 'gde') {
+        const answer = q.map.marks.find((mark) => mark.label === q.answer);
+        assert.deepEqual(answer.coords, def.places[0][1], q.id);
       } else {
         assert.ok(!def.wrong.includes(def.answer), q.id);
       }
@@ -69,7 +72,7 @@ test('every dated chronology question can also be answered by typing the number'
     assert.ok(q, d.id);
     assert.equal(q.accept[0], d.answer.match(/^\d+/)[0], q.id);
     assert.equal(q.unit === 'век', d.answer.includes('век'), q.id);
-    assert.equal(Tasks.grade(q, d.answer).score, 1, q.id);
+    assert.equal(Tasks.grade(q, d.answer).points, 1, q.id);
   }
 });
 

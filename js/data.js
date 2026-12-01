@@ -154,6 +154,7 @@ var PERSONS = {
     mainTitle: 'краљ',
     born: 'око 1253.',
     bornYear: 1253,
+    successor: 'decanski',
     zaduzbine: ['gracanica', 'ljeviska', 'banjska'],
     image: 'vladari/milutin',
     imageNote: 'фреска из Краљеве цркве у Студеници',
@@ -234,6 +235,7 @@ var MONASTERIES = {
     builtYear: 1171,
     place: 'код Новог Пазара',
     image: 'manastiri/djurdjevi-stupovi',
+    coords: [43.1656, 20.4939],
     fact: 'Један је од најстаријих српских манастира, на брду изнад Новог Пазара.'
   },
   studenica: {
@@ -244,6 +246,7 @@ var MONASTERIES = {
     builtYear: 1186,
     place: 'код Краљева',
     image: 'manastiri/studenica',
+    coords: [43.4867, 20.5316],
     fact: 'У Студеници почивају мошти Стефана Немање, а Свети Сава је ту био игуман.'
   },
   hilandar: {
@@ -256,6 +259,7 @@ var MONASTERIES = {
     builtYear: 1198,
     place: 'на Светој гори у Грчкој',
     image: 'manastiri/hilandar',
+    coords: [40.3399, 24.1209],
     fact: 'Обновили су га Стефан Немања (монах Симеон) и његов син Сава 1198. године.'
   },
   zica: {
@@ -266,6 +270,7 @@ var MONASTERIES = {
     builtYear: 1206,
     place: 'код Краљева',
     image: 'manastiri/zica',
+    coords: [43.6963, 20.6457],
     fact: 'Жича је 1219. године постала седиште самосталне српске архиепископије.'
   },
   mileseva: {
@@ -276,6 +281,7 @@ var MONASTERIES = {
     builtYear: 1234,
     place: 'код Пријепоља',
     image: 'manastiri/mileseva',
+    coords: [43.3717, 19.7093],
     fact: 'Ту се налази чувена фреска Бели анђео, а у Милешеви је био сахрањен Свети Сава.'
   },
   sopocani: {
@@ -286,6 +292,7 @@ var MONASTERIES = {
     builtYear: 1260,
     place: 'код Новог Пазара',
     image: 'manastiri/sopocani',
+    coords: [43.1181, 20.3739],
     fact: 'Фреске Сопоћана сматрају се ремек-делом уметности и налазе се на Унесковој листи светске баштине.'
   },
   gradac: {
@@ -297,6 +304,7 @@ var MONASTERIES = {
     builtYear: 1277,
     place: 'код Рашке',
     image: 'manastiri/gradac',
+    coords: [43.3689, 20.5478],
     fact: 'Подигла га је краљица Јелена Анжујска, супруга краља Уроша I.'
   },
   arilje: {
@@ -307,6 +315,7 @@ var MONASTERIES = {
     builtYear: 1296,
     place: 'у Ариљу',
     image: 'manastiri/arilje',
+    coords: [43.7537, 20.0963],
     fact: 'Живопис цркве завршен је 1296. године, а на фрескама су Драгутин, његова супруга Каталина и брат Милутин.'
   },
   ljeviska: {
@@ -317,6 +326,7 @@ var MONASTERIES = {
     builtYear: 1306,
     place: 'у Призрену',
     image: 'manastiri/ljeviska',
+    coords: [42.2114, 20.7358],
     fact: 'Вековима је била саборни храм призренских епископа.'
   },
   banjska: {
@@ -327,6 +337,7 @@ var MONASTERIES = {
     builtYear: 1313,
     place: 'код Звечана',
     image: 'manastiri/banjska',
+    coords: [42.9714, 20.7825],
     fact: 'Милутин ју је подигао по узору на Студеницу, као своју гробну цркву.'
   },
   gracanica: {
@@ -337,6 +348,7 @@ var MONASTERIES = {
     builtYear: 1315,
     place: 'код Приштине',
     image: 'manastiri/gracanica',
+    coords: [42.5983, 21.1933],
     fact: 'Једна је од најлепших цркава српског средњег века и налази се на Унесковој листи светске баштине.'
   },
   decani: {
@@ -347,6 +359,7 @@ var MONASTERIES = {
     builtYear: 1327,
     place: 'у Метохији',
     image: 'manastiri/decani',
+    coords: [42.5469, 20.2661],
     fact: 'Градњу је завршио Душан, а главни неимар био је мајстор Вито Которанин.'
   },
   arhangeli: {
@@ -356,9 +369,20 @@ var MONASTERIES = {
     built: '1343–1352.',
     builtYear: 1343,
     place: 'код Призрена',
+    coords: [42.2003, 20.7625],
     image: null,
     fact: 'Ту је био сахрањен цар Душан. Манастир је срушен 1615. године.'
   }
+};
+
+// Карте за задатке са картом (images/karte/<id>.svg). Направљене су из података Natural Earth,
+// у правоугаоној пројекцији: географска дужина је скраћена косинусом средње ширине карте.
+// coords у задацима су [ширина, дужина], као MONASTERIES.studenica.coords.
+var MAPS = {
+  raska: { name: 'Рашка, Косово и Метохија', lon: [18.6, 22.4], lat: [41.75, 44.15], width: 600 },
+  zemlje: { name: 'Српске земље', lon: [15.6, 23.2], lat: [40.9, 45.5], width: 660 },
+  balkan: { name: 'Балканско полуострво', lon: [12, 30.5], lat: [37.3, 47.5], width: 720 },
+  evropa: { name: 'Европа и Средоземље', lon: [-11, 52], lat: [20, 61], width: 760 }
 };
 
 // Аутори и лиценце слика (Wikimedia Commons / Википедија).
@@ -398,5 +422,5 @@ var IMAGE_CREDITS = {
 };
 
 if (typeof module !== 'undefined') {
-  module.exports = { PERSONS: PERSONS, RULER_ORDER: RULER_ORDER, MONASTERIES: MONASTERIES, IMAGE_CREDITS: IMAGE_CREDITS };
+  module.exports = { PERSONS: PERSONS, RULER_ORDER: RULER_ORDER, MONASTERIES: MONASTERIES, MAPS: MAPS, IMAGE_CREDITS: IMAGE_CREDITS };
 }

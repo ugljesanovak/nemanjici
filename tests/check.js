@@ -1,6 +1,7 @@
 // Заједничке провере питања свих врста за тестове квиза о Немањићима и бонус рунде.
 const assert = require('node:assert/strict');
 const Tasks = require('../js/tasks.js');
+const { MAPS } = require('../js/data.js');
 
 function useSeededRandom(t, seed) {
   const original = Math.random;
@@ -26,6 +27,32 @@ function perfectResponse(q) {
     case 'grid': return q.rows.map((r) => r.answer);
     case 'slots': return q.slots.map((s) => s.answer);
     default: return q.answer;
+  }
+}
+
+// Карта: позната карта, слова редом (А, Б, В…), сва унутар карте и довољно размакнута.
+function checkMap(q, kind) {
+  const id = q.id;
+  const map = MAPS[q.map.id];
+  assert.ok(map, `${id}: непозната карта ${q.map.id}`);
+  const marks = q.map.marks;
+  assert.ok(marks.length >= 1, id);
+  assert.deepEqual(marks.map((m) => m.label), Tasks.MARK_LETTERS.slice(0, marks.length), id);
+  marks.forEach((m) => {
+    const p = Tasks.mapPoint(map, m.coords);
+    assert.ok(p.x >= 0.03 && p.x <= 0.97 && p.y >= 0.03 && p.y <= 0.97, `${id}: слово ${m.label} је ван карте`);
+  });
+  for (let i = 0; i < marks.length; i++) {
+    for (let j = i + 1; j < marks.length; j++) {
+      const gap = Tasks.mapGap(map, marks[i].coords, marks[j].coords);
+      assert.ok(gap >= Tasks.MAP_MIN_GAP, `${id}: слова ${marks[i].label} и ${marks[j].label} су преблизу (${gap.toFixed(3)})`);
+    }
+  }
+  if (kind === 'slots') {
+    assert.deepEqual(q.slots.map((s) => s.label), marks.map((m) => m.label), id);
+  } else {
+    assert.equal(kind, 'choice', `${id}: карта иде само уз избор или задатак „повежи на карти“`);
+    assert.ok(q.options.every((o) => marks.some((m) => m.label === o)), id);
   }
 }
 
@@ -57,8 +84,9 @@ function checkQuestion(q, labels) {
     assert.ok(q.rows.every((r) => q.columns.includes(r.answer)), id);
     texts.push(...q.columns, ...q.rows.map((r) => r.label));
   } else if (kind === 'slots') {
-    assert.ok(['pairs', 'timeline', 'order', 'table'].includes(q.layout), id);
-    assert.ok(q.slots.length >= 3 && q.slots.length <= (q.layout === 'table' ? 8 : 5), id);
+    assert.ok(['pairs', 'timeline', 'order', 'table', 'map'].includes(q.layout), id);
+    assert.ok(q.slots.length >= 3 && q.slots.length <= (q.layout === 'table' ? 8 : q.layout === 'map' ? 6 : 5), id);
+    assert.equal(q.layout === 'map', Boolean(q.map), id);
     assert.ok(unique(q.slots.map((s) => s.label)), id);
     // Сваки понуђени појам је другачији, а сваки тачан одговор је међу понуђенима.
     assert.ok(unique(q.bank), id);
@@ -95,10 +123,12 @@ function checkQuestion(q, labels) {
     assert.fail(`${id}: непозната врста задатка ${kind}`);
   }
   texts.forEach((x) => checkText(id, x));
+  if (q.map) checkMap(q, kind);
 
   const perfect = Tasks.grade(q, perfectResponse(q));
-  assert.equal(perfect.score, 1, id);
-  assert.equal(Tasks.grade(q, kind === 'multi' || kind === 'grid' || kind === 'slots' ? [] : '').score, 0, id);
+  assert.ok(Number.isInteger(perfect.max) && perfect.max >= 1 && perfect.max === Tasks.maxPoints(q), id);
+  assert.equal(perfect.points, perfect.max, id);
+  assert.equal(Tasks.grade(q, kind === 'multi' || kind === 'grid' || kind === 'slots' ? [] : '').points, 0, id);
 }
 
 // Да ли рунда испуњава план: свака ставка плана добија по једно питање из своје категорије.

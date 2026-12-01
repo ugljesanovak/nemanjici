@@ -7,7 +7,7 @@
   const RULERS = D.RULER_ORDER;
   const PEOPLE = RULERS.concat('sava');
   const TITLES = ['велики жупан', 'краљ', 'цар'];
-  const RELATIONS = ['отац', 'син', 'брат', 'деда', 'унук', 'стриц', 'синовац', 'прадеда', 'праунук'];
+  const RELATIONS = ['отац', 'син', 'брат', 'полубрат', 'деда', 'унук', 'стриц', 'синовац', 'прадеда', 'праунук'];
   const shuffle = Tasks.shuffle;
 
   function pick(arr) {
@@ -23,7 +23,8 @@
     rod: (id) => 'rod:' + id,
     otac: (id) => 'otac:' + id, // ко му је отац, тј. где је у породичном стаблу
     ktitor: (m) => 'ktitor:' + m,
-    godina: (m) => 'godina:' + m
+    godina: (m) => 'godina:' + m,
+    mesto: (m) => 'mesto:' + m // где се задужбина налази (карта)
   };
   // Име уз годину само наговештава век, па се то не рачуна као провера тог знања.
   const notVek = (f) => !f.startsWith('vek:');
@@ -78,19 +79,26 @@
     return list;
   }
 
-  function fullBrothers(a, b) {
-    return a !== b && P[a].father && P[a].father === P[b].father && P[a].mother === P[b].mother;
+  // Браћа по оцу. Полубраћа имају различите мајке: Радослав и Владислав (мајка Евдокија)
+  // и Урош I (мајка Ана Дандоло).
+  function brothers(a, b) {
+    return a !== b && P[a].father && P[a].father === P[b].father;
   }
 
-  // Шта је особа `a` особи `b`.
+  function fullBrothers(a, b) {
+    return brothers(a, b) && P[a].mother === P[b].mother;
+  }
+
+  // Шта је особа `a` особи `b`. Очев брат је стриц и кад му је полубрат.
   function relation(a, b) {
     const up = ancestors(b).indexOf(a);
     if (up >= 0 && up < 3) return ['отац', 'деда', 'прадеда'][up];
     const down = ancestors(a).indexOf(b);
     if (down >= 0 && down < 3) return ['син', 'унук', 'праунук'][down];
     if (fullBrothers(a, b)) return 'брат';
-    if (P[b].father && fullBrothers(a, P[b].father)) return 'стриц';
-    if (P[a].father && fullBrothers(P[a].father, b)) return 'синовац';
+    if (brothers(a, b)) return 'полубрат';
+    if (P[b].father && brothers(a, P[b].father)) return 'стриц';
+    if (P[a].father && brothers(P[a].father, b)) return 'синовац';
     return null;
   }
 
@@ -112,6 +120,8 @@
   function explainRelation(a, b, rel) {
     const fa = P[a].father;
     const fb = P[b].father;
+    // „брат“ или „полубрат (брат по оцу)“
+    const bro = (x, y) => (fullBrothers(x, y) ? 'брат' : 'полубрат (брат по оцу)');
     switch (rel) {
       case 'отац':
       case 'син':
@@ -124,10 +134,13 @@
         return `${name(a)} је ${rel} ${gen(b)}. Лоза: ${lineage(b, a)}.`;
       case 'брат':
         return `${name(a)} и ${name(b)} су браћа – обојица су синови ${gen(fa)}.`;
+      case 'полубрат':
+        return `${name(a)} и ${name(b)} су полубраћа – обојица су синови ${gen(fa)}, али немају исту мајку `
+          + `(мајка ${gen(a)} је ${P[a].mother}, а ${gen(b)} ${P[b].mother}).`;
       case 'стриц':
-        return `${name(a)} је брат ${gen(fb)}, а ${name(fb)} је отац ${gen(b)}. Очев брат је стриц.`;
+        return `${name(a)} је ${bro(a, fb)} ${gen(fb)}, а ${name(fb)} је отац ${gen(b)}. Очев брат је стриц.`;
       case 'синовац':
-        return `${name(a)} је син ${gen(fa)}, а ${name(fa)} је брат ${gen(b)}. Братов син је синовац.`;
+        return `${name(a)} је син ${gen(fa)}, а ${name(fa)} је ${bro(fa, b)} ${gen(b)}. Братов син је синовац.`;
       default:
         return '';
     }
@@ -368,7 +381,8 @@
           id: `stablo-rel-${a}-${b}`, category: 'stablo', subject: a,
           text: `Допуни реченицу: ${name(a)} је ___ ${gen(b)}.`,
           answer: rel,
-          pool: RELATIONS,
+          // Полубрат је и брат, па „брат“ тада није понуђен као погрешан одговор.
+          pool: rel === 'полубрат' ? RELATIONS.filter((r) => r !== 'брат') : RELATIONS,
           asks: familyFacts(a, b),
           explanation: explainRelation(a, b, rel),
           explainImage: P[a].image
@@ -704,7 +718,8 @@
           if (chosen.length < 4 && !chosen.some((c) => c[2] === p[2] || c[0] === p[0])) chosen.push(p);
         });
         if (chosen.length < 4) return null;
-        const extra = pick(RELATIONS.filter((r) => !chosen.some((c) => c[2] === r)));
+        const used = chosen.map((c) => c[2]);
+        const extra = pick(RELATIONS.filter((r) => !used.includes(r) && !(r === 'брат' && used.includes('полубрат'))));
         return pairs({
           id: 'povezi-rod-' + chosen.map((c) => `${c[0]}_${c[1]}`).sort().join('-'), category: 'povezi',
           subjects: Array.from(new Set(chosen.flatMap((c) => [c[0], c[1]]))),
@@ -928,7 +943,7 @@
       add('otac-' + id, `${name(f)} је отац ${gen(id)}.`, true, '', [id, f]);
       PEOPLE.forEach((x) => {
         const rel = relation(x, id);
-        if (['деда', 'прадеда', 'стриц', 'брат'].includes(rel)) {
+        if (['деда', 'прадеда', 'стриц', 'брат', 'полубрат'].includes(rel)) {
           add('otac-' + id, `${name(x)} је отац ${gen(id)}.`, false, `Отац ${gen(id)} је ${name(f)}, а ${name(x)} му је ${rel}.`, [id, x]);
         }
       });
@@ -1097,6 +1112,83 @@
     return out;
   }
 
+  // ---------- 11. Карта ----------
+  // Задужбине су на карти Рашке, Косова и Метохије, а Хиландар (на Светој гори) на карти Балкана.
+  const MAPS = D.MAPS;
+  const ON_RASKA = Object.keys(M).filter((x) => x !== 'hilandar');
+  const plural = (s) => /и$/.test(s); // Дечани, Ђурђеви ступови, Свети арханђели
+
+  // k насумичних задужбина (прва је `first`, ако је задата) чија су слова на карти довољно размакнута.
+  function apart(map, list, k, first) {
+    const out = first ? [first] : [];
+    shuffle(list).forEach((x) => {
+      if (out.length < k && !out.includes(x)
+        && out.every((y) => Tasks.mapGap(map, M[x].coords, M[y].coords) >= Tasks.MAP_MIN_GAP)) out.push(x);
+    });
+    return out.length === k ? out : null;
+  }
+
+  // Шта је које слово на карти (осим слова `skip`): „Б – Жича; В – Сопоћани“.
+  // places су исти низови [назив, coords] од којих је направљена карта.
+  function letterList(marks, places, skip) {
+    return marks.filter((m) => m.label !== skip)
+      .map((m) => `${m.label} – ${places.find((p) => p[1] === m.coords)[0]}`).join('; ');
+  }
+
+  // „Студеница (код Краљева)“, али само „Црква Светог Ахилија у Ариљу“.
+  const withPlace = (x) => (M[x].name.endsWith(M[x].place) ? M[x].name : `${M[x].name} (${M[x].place})`);
+
+  function kartaQuestions() {
+    return variants(8, () => {
+      const ms = apart(MAPS.raska, ON_RASKA, 4);
+      if (!ms) return null;
+      const extra = pick(ON_RASKA.filter((x) => !ms.includes(x)));
+      const t = Tasks.makeMap(task({
+        id: 'karta-zad-' + ms.slice().sort().join('-'), category: 'karta', subjects: ms.concat(extra),
+        asks: ms.concat(extra).map(F.mesto),
+        text: 'На карти су словима означене задужбине Немањића. Повежи свако слово са задужбином која се ту налази.'
+      }), 'raska', ms.map((x) => [M[x].name, M[x].coords]), [M[extra].name]);
+      t.explanation = letterList(t.map.marks, ms.map((x) => [withPlace(x), M[x].coords]))
+        + `. Вишак: ${withPlace(extra)}.`;
+      return t;
+    });
+  }
+
+  // Места за погрешна слова на карти Балкана (довољно далеко од Хиландара и једно од другог).
+  const BALKAN_SPOTS = [
+    ['манастир Студеница', M.studenica.coords],
+    ['Охрид', [41.1169, 20.8017]],
+    ['Цариград', [41.0125, 28.98]],
+    ['Дубровник', [42.6403, 18.1083]]
+  ];
+
+  function mestoQuestions() {
+    const out = ON_RASKA.map((x) => {
+      const ms = apart(MAPS.raska, ON_RASKA, 4, x);
+      if (!ms) return null;
+      const places = ms.map((y) => [M[y].name, M[y].coords]);
+      const verb = plural(M[x].name) ? 'се налазе' : 'се налази';
+      const where = M[x].name.endsWith(M[x].place) ? M[x].name : `${M[x].name} ${verb} ${M[x].place}`;
+      const t = Tasks.makeMapChoice({
+        id: 'mesto-' + x, category: 'mesto', subject: x, asks: [F.mesto(x)], shows: [],
+        text: `Којим словом је на карти означено где ${verb} ${M[x].name}?`,
+        image: null, explainImage: M[x].image
+      }, 'raska', places);
+      t.explanation = `${where} – на карти је то слово ${t.answer}. `
+        + `Остала слова: ${letterList(t.map.marks, places, t.answer)}.`;
+      return t;
+    });
+    const places = [['Хиландар', M.hilandar.coords]].concat(shuffle(BALKAN_SPOTS).slice(0, 3));
+    const h = Tasks.makeMapChoice({
+      id: 'mesto-hilandar', category: 'mesto', subject: 'hilandar', asks: [F.mesto('hilandar')], shows: [],
+      text: 'Којим словом је на карти означено где се налази манастир Хиландар?',
+      image: null, explainImage: M.hilandar.image
+    }, 'balkan', places);
+    h.explanation = `Хиландар је на Светој гори (полуострво Атос у Грчкој) – на карти је то слово ${h.answer}. `
+      + `Обновили су га 1198. Стефан Немања (монах Симеон) и његов син Сава. Остала слова: ${letterList(h.map.marks, places, h.answer)}.`;
+    return out.concat(h);
+  }
+
   const CATEGORY_LABELS = Object.assign({
     vlast: { icon: '👑', label: 'Владавина и титуле' },
     rodjenje: { icon: '🍼', label: 'Рођење' },
@@ -1104,23 +1196,25 @@
     zaduzbina: { icon: '⛪', label: 'Задужбине' },
     stablo: { icon: '🌳', label: 'Родбина и стабло' },
     'slika-vladar': { icon: '🖼️', label: 'Препознај на фресци' },
-    'slika-manastir': { icon: '🏛️', label: 'Препознај задужбину' }
+    'slika-manastir': { icon: '🏛️', label: 'Препознај задужбину' },
+    mesto: { icon: '🧭', label: 'Где се налази?' }
   }, Tasks.TASK_LABELS);
 
   // Распоред једне игре од 10 питања: 5 питања са избором (владавина, рођење или отац,
-  // задужбина или стабло и две слике), 3 задатка као на такмичењу и 2 питања у која се
-  // уписује година или век. Ставка са више категорија узима једну од њих.
+  // задужбина или стабло, фреска и задужбина на слици или на карти), 3 задатка као на
+  // такмичењу (један може бити карта) и 2 питања у која се уписује година или век.
+  // Ставка са више категорија узима једну од њих.
   const GAME_PLAN = [
-    'vlast', ['rodjenje', 'otac'], ['zaduzbina', 'stablo'], 'slika-vladar', 'slika-manastir',
-    ['redosled', 'lenta'], ['povezi', 'tabela'], ['vise', 'tn', 'razvrstaj'], 'upisi', 'upisi'
+    'vlast', ['rodjenje', 'otac'], ['zaduzbina', 'stablo'], 'slika-vladar', ['slika-manastir', 'mesto'],
+    ['redosled', 'lenta'], ['povezi', 'tabela', 'karta'], ['vise', 'tn', 'razvrstaj'], 'upisi', 'upisi'
   ];
 
   function allQuestions() {
     const unique = new Map();
     [].concat(
       vlastQuestions(), rodjenjeQuestions(), otacQuestions(), zaduzbinaQuestions(), stabloQuestions(), slikaQuestions(),
-      redosledQuestions(), lentaQuestions(), poveziQuestions(), tabelaQuestions(), viseQuestions(), tnQuestions(),
-      razvrstajQuestions(), upisiQuestions()
+      mestoQuestions(), redosledQuestions(), lentaQuestions(), poveziQuestions(), tabelaQuestions(), kartaQuestions(),
+      viseQuestions(), tnQuestions(), razvrstajQuestions(), upisiQuestions()
     ).forEach((x) => x && !unique.has(x.id) && unique.set(x.id, x));
     return Array.from(unique.values());
   }

@@ -5,10 +5,10 @@
 
 importScripts('js/data.js');
 
-const CACHE = 'nemanjici-v2';
+const CACHE = 'nemanjici-v3';
 const NETWORK_TIMEOUT_MS = 4000;
 
-// Слике се читају из IMAGE_CREDITS, па нова слика не мора посебно да се дописује овде.
+// Слике се читају из IMAGE_CREDITS, а карте из MAPS, па нова слика или карта не мора посебно да се дописује овде.
 const APP_FILES = [
   './',
   'index.html',
@@ -24,7 +24,8 @@ const APP_FILES = [
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png'
-].concat(Object.keys(self.IMAGE_CREDITS).map((key) => `images/${key}.jpg`));
+].concat(Object.keys(self.IMAGE_CREDITS).map((key) => `images/${key}.jpg`),
+  Object.keys(self.MAPS).map((id) => `images/karte/${id}.svg`));
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -150,7 +150,8 @@ test('family questions distinguish direction, generations and brothers from succ
     ['nemanja', 'milutin', 'прадеда'], ['milutin', 'nemanja', 'праунук'],
     ['dragutin', 'milutin', 'брат'], ['dragutin', 'decanski', 'стриц'],
     ['decanski', 'dragutin', 'синовац'], ['dusan', 'dusan', null],
-    ['radoslav', 'uros1', null]
+    ['radoslav', 'uros1', 'полубрат'], ['uros1', 'vladislav', 'полубрат'],
+    ['radoslav', 'dragutin', 'стриц'], ['milutin', 'vladislav', 'синовац']
   ];
   const questions = Quiz.allQuestions();
   for (const [a, b, expected] of examples) {
@@ -159,9 +160,11 @@ test('family questions distinguish direction, generations and brothers from succ
       const q = questions.find((item) => item.id === `stablo-rel-${a}-${b}`);
       assert.ok(q);
       assert.equal(q.answer, expected, q.id);
+      if (expected === 'полубрат') assert.ok(!q.options.includes('брат'), q.id);
     }
   }
   assert.equal(questions.find((q) => q.id === 'stablo-naslednik-dragutin').answer, P.milutin.name);
+  assert.equal(questions.find((q) => q.id === 'stablo-naslednik-milutin').answer, P.decanski.name);
   assert.equal(questions.find((q) => q.id === 'stablo-deda-dusan').answer, P.milutin.name);
   assert.match(questions.find((q) => q.id === 'stablo-sin-nemanja').explanation, /Вукан/);
   for (const q of questions.filter((item) => item.id.startsWith('stablo-sin-'))) {
@@ -196,6 +199,11 @@ test('ordering, timeline and matching tasks agree with the data', (t) => {
           const [, a, b] = s.label.match(/^(.+) је ___ (.+)\.$/);
           assert.equal(Quiz.relation(person.get(a), personGen.get(b)), s.answer, q.id);
         }
+        if (q.slots.some((s) => s.answer === 'полубрат')) assert.ok(!extra.includes('брат'), q.id);
+      } else if (q.id.startsWith('karta-zad-')) {
+        assert.equal(q.map.id, 'raska', q.id);
+        q.slots.forEach((s, i) => assert.equal(q.map.marks[i].coords, M[monastery.get(s.answer)].coords, q.id));
+        assert.ok(monastery.get(extra[0]) && monastery.get(extra[0]) !== 'hilandar', q.id);
       } else if (!q.id.startsWith('lenta-dog-')) {
         assert.fail(`${q.id}: unchecked task`);
       }
@@ -249,6 +257,20 @@ test('every table row can be filled in only one way with the offered items', (t)
     }
   }
   assert.equal(layouts.size, 36, 'every column must sometimes be the one shown in two rows');
+});
+
+test('every endowment can be found on a map by its letter', (t) => {
+  useSeededRandom(t, 1198);
+  for (let round = 0; round < 20; round++) {
+    const questions = Quiz.allQuestions().filter((q) => q.category === 'mesto');
+    assert.deepEqual(questions.map((q) => q.subject).sort(), Object.keys(M).sort());
+    for (const q of questions) {
+      assert.equal(q.map.id, q.subject === 'hilandar' ? 'balkan' : 'raska', q.id);
+      assert.deepEqual(q.options, q.map.marks.map((m) => m.label), q.id);
+      assert.equal(q.map.marks.find((m) => m.label === q.answer).coords, M[q.subject].coords, q.id);
+      assert.ok(q.explanation.includes(`слово ${q.answer}.`), q.id);
+    }
+  }
 });
 
 test('tasks with several answers, true/false statements and sorting agree with the data', (t) => {
@@ -312,7 +334,7 @@ test('typed answers agree with the data and only ask about a single century', ()
       assert.match(q.explanation, new RegExp(`${id}\\.`), q.id);
     }
     assert.equal(q.accept[0], String(expected), q.id);
-    assert.equal(Tasks.grade(q, q.answer).score, 1, q.id);
+    assert.equal(Tasks.grade(q, q.answer).points, 1, q.id);
   }
   const fixed = (year) => questions.find((q) => q.id === 'upis-fix-' + year);
   assert.ok(P.stefan.titles.some((x) => x.title === 'краљ' && x.from === 1217) && fixed(1217));

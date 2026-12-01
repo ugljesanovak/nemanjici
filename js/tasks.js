@@ -6,8 +6,10 @@
 //   multi  – више тачних одговора: { options, answers }
 //   grid   – за сваки ред бира се једна колона (Т/Н, разврставање): { columns, rows: [{ label, answer }] }
 //   slots  – празна поља се попуњавају понуђеним појмовима: { layout, slots: [{ label, answer }], bank }
-//            layout: pairs (повежи), timeline (лента времена), order (поређај), table (табела: headers, cells)
+//            layout: pairs (повежи), timeline (лента времена), order (поређај), table (табела: headers, cells),
+//            map (карта: поља су слова на карти)
 //   input  – уписује се кратак бројчани одговор (година, век, број): { answer, accept, unit }
+// Свако питање може да има и карту са местима означеним словима: map: { id (кључ у MAPS), marks: [{ label, coords, area }] }.
 (function (root) {
   'use strict';
 
@@ -31,6 +33,7 @@
     razvrstaj: { icon: '🗂️', label: 'Разврстај' },
     lenta: { icon: '📅', label: 'Лента времена' },
     redosled: { icon: '🔢', label: 'Поређај по реду' },
+    karta: { icon: '🗺️', label: 'Карта' },
     upisi: { icon: '✏️', label: 'Упиши одговор' }
   };
 
@@ -92,6 +95,58 @@
     });
   }
 
+  // ---------- Карте ----------
+
+  // Висина карте у пикселима; map: { lon: [запад, исток], lat: [југ, север], width }.
+  function mapHeight(map) {
+    const mid = ((map.lat[0] + map.lat[1]) / 2) * (Math.PI / 180);
+    return Math.round((map.width * (map.lat[1] - map.lat[0])) / ((map.lon[1] - map.lon[0]) * Math.cos(mid)));
+  }
+
+  // Положај места [ширина, дужина] на карти, као удео ширине и висине карте (0–1).
+  function mapPoint(map, coords) {
+    return {
+      x: (coords[1] - map.lon[0]) / (map.lon[1] - map.lon[0]),
+      y: (map.lat[1] - coords[0]) / (map.lat[1] - map.lat[0])
+    };
+  }
+
+  const MARK_LETTERS = ['А', 'Б', 'В', 'Г', 'Д', 'Ђ', 'Е', 'Ж'];
+
+  // Слова на карти: places [[назив, [ширина, дужина], 'area' за област]] → [{ label, coords, area }].
+  function mapMarks(places) {
+    return places.map(([, coords, area], i) => ({ label: MARK_LETTERS[i], coords, area: area === 'area' }));
+  }
+
+  // Задатак са картом: на карти су места означена словима, а поред сваког слова иде појам из понуде.
+  function makeMap(base, mapId, places, extra) {
+    const shuffled = shuffle(places);
+    const marks = mapMarks(shuffled);
+    return Object.assign(makeSlots(base, 'map', shuffled.map((p, i) => [marks[i].label, p[0]]), extra),
+      { map: { id: mapId, marks } });
+  }
+
+  // Питање „Којим словом је на карти означено…?“: тачно место је прво у places, а нуде се сва слова.
+  function makeMapChoice(base, mapId, places) {
+    const shuffled = shuffle(places);
+    const marks = mapMarks(shuffled);
+    return Object.assign({}, base, {
+      answer: marks[shuffled.indexOf(places[0])].label,
+      options: marks.map((m) => m.label),
+      map: { id: mapId, marks }
+    });
+  }
+
+  // Најмањи размак између два слова на карти, као удео ширине карте: на телефону ширине 390 пиксела
+  // карта је широка око 300 пиксела (слово 26 пиксела), а на најужем, 320 пиксела, око 240 (слово 23).
+  const MAP_MIN_GAP = 0.09;
+
+  function mapGap(map, a, b) {
+    const p = mapPoint(map, a);
+    const q = mapPoint(map, b);
+    return Math.hypot(p.x - q.x, ((p.y - q.y) * mapHeight(map)) / map.width);
+  }
+
   // ---------- Оцењивање ----------
 
   const ROMAN = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
@@ -124,12 +179,28 @@
     return s;
   }
 
-  function partsResult(items) {
-    const correct = items.filter((x) => x.ok).length;
-    return { score: correct / items.length, correct, total: items.length, wrongPicks: 0, items };
+  // Сваки део задатка носи један поен: тачан одговор код избора и уписивања, свако поље,
+  // сваки ред и сваки тачан одговор код задатка са више тачних одговора.
+  function maxPoints(q) {
+    const kind = kindOf(q);
+    if (kind === 'multi') return q.answers.length;
+    if (kind === 'grid') return q.rows.length;
+    if (kind === 'slots') return q.slots.length;
+    return 1;
   }
 
-  // Оцењује одговор. Резултат: { score (0–1), correct, total, wrongPicks, items: [{ label, yours, right, ok }] }.
+  // 1 поен, 2 поена, 5 поена, 11 поена, 21 поен.
+  function pointsWord(n) {
+    return n % 10 === 1 && n % 100 !== 11 ? 'поен' : 'поена';
+  }
+
+  function partsResult(items) {
+    const correct = items.filter((x) => x.ok).length;
+    return { points: correct, max: items.length, correct, total: items.length, wrongPicks: 0, items };
+  }
+
+  // Оцењује одговор. Резултат: { points (цео број поена), max, correct, total, wrongPicks,
+  // items: [{ label, yours, right, ok }] }.
   // response: choice – изабрани одговор; input – уписани текст; multi – низ означених одговора;
   // grid и slots – низ одговора по редовима, односно пољима (null за празно).
   function grade(q, response) {
@@ -145,7 +216,8 @@
       const wrongPicks = q.options.filter((o) => chosen.has(o) && !q.answers.includes(o)).length;
       return {
         // Погрешно означен одговор поништава један тачан, да не би исплатило означити све.
-        score: Math.max(0, hits - wrongPicks) / q.answers.length,
+        points: Math.max(0, hits - wrongPicks),
+        max: q.answers.length,
         correct: hits,
         total: q.answers.length,
         wrongPicks,
@@ -162,11 +234,6 @@
       right: p.answer,
       ok: given[i] === p.answer
     })));
-  }
-
-  // 7.5 → „7,5“; 6.3333 → „6,33“; 8 → „8“.
-  function formatScore(x) {
-    return String(Math.round(x * 100) / 100).replace('.', ',');
   }
 
   // ---------- Да ли једно питање одаје одговор другог ----------
@@ -308,7 +375,8 @@
 
   const api = {
     shuffle, kindOf, TASK_LABELS, makeMulti, makeGrid, makeSlots, makeTable, showOnePerRow, makeInput,
-    normalizeAnswer, grade, formatScore, visibleText, numericAnswer, reveals, pickRound
+    mapHeight, mapPoint, mapMarks, makeMap, makeMapChoice, mapGap, MAP_MIN_GAP, MARK_LETTERS,
+    normalizeAnswer, grade, maxPoints, pointsWord, visibleText, numericAnswer, reveals, pickRound
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Tasks = api;

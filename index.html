@@ -27,7 +27,8 @@
           када су владали, када су рођени, ко су им били очеви, које су задужбине подигли и како су били у сродству.
           Неке ћеш морати да препознаш на фрескама и фотографијама!</p>
         <p>Има и задатака као на такмичењу: повежи појмове, попуни табелу, постави догађаје на ленту времена,
-          означи тачно или нетачно, а понекад упиши годину или век. И делимично тачан задатак доноси део поена.</p>
+          означи тачно или нетачно, а понекад упиши годину или век. Као на такмичењу, сваки тачан део задатка
+          доноси 1 поен: табела са шест поља вреди 6 поена, а питање са једним одговором 1 поен.</p>
         <p>На крају игре чекају те и <strong>бонус питања о средњем веку</strong>, као на такмичењу из историје.</p>
         <p id="best-score" class="best" hidden></p>
         <p id="offline-ready" class="offline-ready" hidden>✈️ Игра је сачувана на овом уређају и ради и без интернета.</p>
@@ -54,6 +55,7 @@
           <img id="q-image" alt="Слика уз питање">
           <figcaption id="q-credit" class="credit"></figcaption>
         </figure>
+        <div id="q-map" class="q-map" hidden></div>
         <h2 id="q-text" class="q-text"></h2>
         <p id="q-hint" class="task-hint" hidden></p>
         <div id="q-options" class="options"></div>
@@ -74,7 +76,8 @@
       <div class="card result-card">
         <h2 id="end-title">Крај игре!</h2>
         <div id="end-stars" class="stars" aria-hidden="true"></div>
-        <p class="score-big"><span id="end-score">0</span> / <span id="end-total">10</span></p>
+        <p class="score-big"><span id="end-score">0</span> / <span id="end-total">10</span>
+          <span id="end-unit" class="score-unit">поена</span></p>
         <p id="end-message" class="end-message"></p>
         <p id="end-record" class="record" hidden></p>
       </div>
@@ -130,6 +133,9 @@
         <p>Слике су са <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a> и Википедије.
           Фреске као историјска дела су у јавном власништву; за њихове фотографије и фотографије задужбина важе лиценце наведене испод.
           Слике су преузете у умањеној резолуцији.</p>
+        <p>Карте су направљене за ову игру од података <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener">Natural Earth</a> (јавно власништво)
+          и <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> сарадника (реке, лиценца ODbL).
+          На картама нема граница – приказане су обале, реке и језера.</p>
       </div>
       <ul id="credits-list" class="credits-list"></ul>
     </section>

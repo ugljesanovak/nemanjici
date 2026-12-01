@@ -20,50 +20,73 @@ test('typed answers accept the usual ways of writing a year or a century', () =>
 test('a typed answer is graded by its number and may have other accepted years', () => {
   const year = Tasks.makeInput(base('decanski'), 1322, 'година', [1321]);
   assert.equal(year.answer, '1322.');
-  for (const ok of ['1322', '1322. године', '1321.']) assert.equal(Tasks.grade(year, ok).score, 1, ok);
-  for (const bad of ['1323', '', 'XIII']) assert.equal(Tasks.grade(year, bad).score, 0, bad);
+  for (const ok of ['1322', '1322. године', '1321.']) assert.equal(Tasks.grade(year, ok).points, 1, ok);
+  for (const bad of ['1323', '', 'XIII']) assert.equal(Tasks.grade(year, bad).points, 0, bad);
   const century = Tasks.makeInput(base('vek'), '13', 'век');
   assert.equal(century.answer, '13. век');
-  assert.equal(Tasks.grade(century, 'XIII век').score, 1);
+  assert.equal(Tasks.grade(century, 'XIII век').points, 1);
 });
 
 test('in a task with several correct answers every wrong pick cancels one correct pick', () => {
   const q = Tasks.makeMulti(base('multi'), ['А', 'Б', 'В'], ['Г', 'Д', 'Ђ']);
-  const score = (picks) => Tasks.grade(q, picks).score;
-  assert.equal(score(['А', 'Б', 'В']), 1);
-  assert.equal(score(['А', 'Б']), 2 / 3);
-  assert.equal(score(['А', 'Б', 'Г']), 1 / 3);
-  assert.equal(score(['А', 'Г', 'Д']), 0);
-  assert.equal(score(q.options), 0, 'marking everything must not pay');
+  const points = (picks) => Tasks.grade(q, picks).points;
+  assert.equal(Tasks.maxPoints(q), 3);
+  assert.equal(points(['А', 'Б', 'В']), 3);
+  assert.equal(points(['А', 'Б']), 2);
+  assert.equal(points(['А', 'Б', 'Г']), 1);
+  assert.equal(points(['А', 'Г', 'Д']), 0);
+  assert.equal(points(q.options), 0, 'marking everything must not pay');
   const result = Tasks.grade(q, ['А', 'Г']);
-  assert.deepEqual([result.correct, result.total, result.wrongPicks], [1, 3, 1]);
+  assert.deepEqual([result.points, result.max, result.correct, result.wrongPicks], [0, 3, 1, 1]);
   assert.deepEqual(result.items.filter((i) => !i.ok).map((i) => i.label).sort(), ['Б', 'В', 'Г']);
 });
 
-test('grid, matching and table tasks give a part of the point for every correct row or field', () => {
+test('grid, matching and table tasks give one point for every correct row or field', () => {
   const grid = Tasks.makeGrid(base('grid'), ['Т', 'Н'], [['а', 'Т'], ['б', 'Н'], ['в', 'Т'], ['г', 'Н']]);
-  assert.equal(Tasks.grade(grid, ['Т', 'Н', 'Н', null]).score, 0.5);
+  const g = Tasks.grade(grid, ['Т', 'Н', 'Н', null]);
+  assert.deepEqual([g.points, g.max], [2, 4]);
 
   const pairs = Tasks.makeSlots(base('pairs'), 'pairs',
     [['Јустинијан', 'Византија'], ['Карло Велики', 'Франачка'], ['Алфред', 'Енглеска']], ['Бугарска']);
   assert.deepEqual(pairs.bank.slice().sort(), ['Бугарска', 'Византија', 'Енглеска', 'Франачка']);
   const result = Tasks.grade(pairs, ['Византија', 'Бугарска', null]);
-  assert.equal(result.score, 1 / 3);
+  assert.deepEqual([result.points, result.max], [1, 3]);
   assert.deepEqual(result.items.map((i) => [i.yours, i.ok]), [['Византија', true], ['Бугарска', false], ['', false]]);
 
-  // Празна поља табеле иду по редовима, истим редом као поља за одговор.
+  // Празна поља табеле иду по редовима, истим редом као поља за одговор; свако поље је један поен.
   const table = Tasks.makeTable(base('table'), ['Владар', 'Држава', 'Век'],
     [['Јустинијан', ['Византија'], '6. век'], [['Карло Велики'], 'Франачка', '9. век']], ['Бугарска']);
   assert.deepEqual(table.cells, [['Јустинијан', null, '6. век'], [null, 'Франачка', '9. век']]);
   assert.deepEqual(table.slots.map((s) => s.answer), ['Византија', 'Карло Велики']);
-  assert.equal(Tasks.grade(table, ['Византија', 'Бугарска']).score, 0.5);
+  const t = Tasks.grade(table, ['Византија', 'Бугарска']);
+  assert.deepEqual([t.points, t.max, Tasks.maxPoints(table)], [1, 2, 2]);
 });
 
-test('scores are shown with a decimal comma and at most two decimals', () => {
-  assert.equal(Tasks.formatScore(8), '8');
-  assert.equal(Tasks.formatScore(7.5), '7,5');
-  assert.equal(Tasks.formatScore(6 + 1 / 3), '6,33');
-  assert.equal(Tasks.formatScore(2 / 3), '0,67');
+test('a map task gives one point for every letter and a map question asks for the letter of the first place', (t) => {
+  useSeededRandom(t, 1346);
+  const map = { lon: [12, 30.5], lat: [37.3, 47.5], width: 720 };
+  const places = [['Рим', [41.9, 12.45]], ['Цариград', [41.01, 28.98]], ['Солун', [40.64, 22.94]]];
+  const m = Tasks.makeMap(base('map'), 'balkan', places, ['Јерусалим']);
+  assert.deepEqual(m.map.marks.map((x) => x.label), ['А', 'Б', 'В']);
+  // Свако слово стоји на месту чији је назив тачан одговор за то слово.
+  m.slots.forEach((s, i) => assert.equal(m.map.marks[i].coords, places.find((p) => p[0] === s.answer)[1]));
+  const answers = m.slots.map((s) => s.answer);
+  const r = Tasks.grade(m, [answers[0], 'Јерусалим', answers[2]]);
+  assert.deepEqual([r.points, r.max], [2, 3]);
+
+  const c = Tasks.makeMapChoice(base('choice'), 'balkan', places);
+  assert.deepEqual(c.options, ['А', 'Б', 'В']);
+  assert.equal(c.map.marks.find((x) => x.label === c.answer).coords, places[0][1]);
+  assert.equal(Tasks.grade(c, c.answer).points, 1);
+
+  // Размак се мери уделом ширине карте.
+  assert.ok(Math.abs(Tasks.mapGap(map, [42, 15], [42, 16.85]) - 0.1) < 1e-9);
+});
+
+test('points are written with the right Serbian word', () => {
+  const words = [1, 2, 4, 5, 11, 12, 21, 22, 25, 101, 111].map((n) => `${n} ${Tasks.pointsWord(n)}`);
+  assert.deepEqual(words, ['1 поен', '2 поена', '4 поена', '5 поена', '11 поена', '12 поена', '21 поен',
+    '22 поена', '25 поена', '101 поен', '111 поена']);
 });
 
 test('a round never shows the answer of a typed question and avoids showing a checked fact', (t) => {

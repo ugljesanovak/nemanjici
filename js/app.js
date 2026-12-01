@@ -6,11 +6,14 @@
   const M = window.MONASTERIES;
   const CREDITS = window.IMAGE_CREDITS;
   const RULERS = window.RULER_ORDER;
+  const MAPS = window.MAPS;
   const Quiz = window.Quiz;
   const Bonus = window.Bonus;
   const Tasks = window.Tasks;
-  const fmt = Tasks.formatScore;
-  const BEST_KEYS = { main: 'nemanjici-best', bonus: 'nemanjici-bonus-best' };
+  const pts = (n) => `${n} ${Tasks.pointsWord(n)}`;
+  // Рекорд је „поени/највише“; стари рекорди (децимални, од 10) бришу се јер се поени сада другачије рачунају.
+  const BEST_KEYS = { main: 'nemanjici-best-points', bonus: 'nemanjici-bonus-best-points' };
+  const OLD_BEST_KEYS = ['nemanjici-best', 'nemanjici-bonus-best'];
 
   const $ = (id) => document.getElementById(id);
 
@@ -67,21 +70,25 @@
     );
   }
 
-  // Резултат може да буде и децималан (делимично тачни задаци), нпр. 7,5.
+  // Рекорд: { points, max }. Партије имају различит највећи број поена, па се пореде по проценту.
   function readBest(mode) {
     try {
-      const v = parseFloat(localStorage.getItem(BEST_KEYS[mode]));
-      return Number.isFinite(v) ? v : null;
+      const m = /^(\d+)\/(\d+)$/.exec(localStorage.getItem(BEST_KEYS[mode]) || '');
+      return m && Number(m[2]) > 0 ? { points: Number(m[1]), max: Number(m[2]) } : null;
     } catch (e) {
       return null;
     }
   }
 
-  function writeBest(mode, v) {
+  function writeBest(mode, best) {
     try {
-      localStorage.setItem(BEST_KEYS[mode], String(v));
+      localStorage.setItem(BEST_KEYS[mode], `${best.points}/${best.max}`);
+      OLD_BEST_KEYS.forEach((k) => localStorage.removeItem(k));
     } catch (e) { /* localStorage није доступан */ }
   }
+
+  const better = (a, b) => a.points * b.max > b.points * a.max || (a.points * b.max === b.points * a.max && a.points > b.points);
+  const bestText = (b) => `${b.points} од ${pts(b.max)}`;
 
   // ---------- Навигација ----------
 
@@ -120,14 +127,14 @@
     const node = $('best-score');
     node.hidden = best === null && bonusBest === null;
     node.textContent = [
-      best !== null ? `🏅 Твој најбољи резултат: ${fmt(best)}/10` : '',
-      bonusBest !== null ? `⭐ Бонус питања: ${fmt(bonusBest)}/10` : ''
+      best !== null ? `🏅 Твој најбољи резултат: ${bestText(best)}` : '',
+      bonusBest !== null ? `⭐ Бонус питања: ${bestText(bonusBest)}` : ''
     ].filter(Boolean).join(' · ');
   }
 
   // ---------- Игра ----------
 
-  const state = { mode: 'main', questions: [], index: 0, score: 0, answered: false, review: [], view: null };
+  const state = { mode: 'main', questions: [], index: 0, points: 0, max: 0, answered: false, review: [], view: null, map: null };
   const labelsFor = (mode) => (mode === 'bonus' ? Bonus : Quiz).CATEGORY_LABELS;
   const kindOf = Tasks.kindOf;
 
@@ -141,7 +148,8 @@
     }
     state.mode = mode;
     state.index = 0;
-    state.score = 0;
+    state.points = 0;
+    state.max = 0;
     state.review = [];
     state.questions.forEach((q) => {
       [q.image, q.explainImage].filter(Boolean).forEach((k) => { new Image().src = imgSrc(k); });
@@ -171,7 +179,10 @@
         : extra === 1 ? ' Један понуђени појам је вишак.'
           : extra === 2 ? ' Два понуђена појма су вишак.'
             : ' Неки понуђени појмови су вишак.';
-      return `Додирни поље, па појам који иде у њега.${extraText} ${clear}`;
+      const tap = q.layout === 'map'
+        ? 'Додирни слово на карти или поље испод ње, па појам који ту иде.'
+        : 'Додирни поље, па појам који иде у њега.';
+      return `${tap}${extraText} ${clear}`;
     }
     if (kind === 'input') {
       return { година: 'Упиши годину бројем.', век: 'Упиши век арапским или римским бројем.' }[q.unit]
@@ -184,11 +195,14 @@
   // Код питања са једним тачним одговором додир одмах предаје одговор, а код осталих дугме „Провери“.
 
   function renderChoice(q, area) {
-    area.className = 'options' + (q.options.some((o) => o.length > 34) ? ' long' : '');
-    const buttons = q.options.map((o, i) =>
-      el('button', { class: 'option', type: 'button', onclick: () => submit(o) },
+    area.className = 'options' + (q.map ? ' letters' : q.options.some((o) => o.length > 34) ? ' long' : '');
+    // Код питања са картом понуђена су слова са карте, у истом кругу (или квадрату за област) као на карти.
+    const buttons = q.options.map((o, i) => (q.map
+      ? el('button', { class: 'option letter', type: 'button', 'aria-label': 'Слово ' + o, onclick: () => submit(o) },
+        el('span', { class: 'mark-badge' + (q.map.marks[i].area ? ' area' : '') }, o))
+      : el('button', { class: 'option', type: 'button', onclick: () => submit(o) },
         el('span', { class: 'key', 'aria-hidden': 'true' }, String(i + 1)),
-        el('span', null, o)));
+        el('span', null, o))));
     area.replaceChildren(...buttons);
     return {
       response: () => null,
@@ -278,6 +292,27 @@
     };
   }
 
+  // Карта са местима означеним словима: круг је град или манастир, квадрат је област.
+  // У задатку „повежи на карти“ слова су дугмад која бирају поље испод карте.
+  function buildMap(q, interactive) {
+    const map = MAPS[q.map.id];
+    const marks = q.map.marks.map((m) => {
+      const p = Tasks.mapPoint(map, m.coords);
+      return el(interactive ? 'button' : 'span', {
+        class: 'mark' + (m.area ? ' area' : ''),
+        type: interactive ? 'button' : null,
+        tabindex: interactive ? '-1' : null,
+        'aria-hidden': 'true',
+        style: `left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%`
+      }, m.label);
+    });
+    const letters = q.map.marks.map((m) => m.label).join(', ');
+    const node = el('div', { class: 'map', style: `aspect-ratio:${map.width}/${Tasks.mapHeight(map)}` },
+      el('img', { src: `images/karte/${q.map.id}.svg`, alt: `Карта (${map.name}) са местима означеним словима ${letters}` }),
+      marks);
+    return { node, marks };
+  }
+
   function slotsLayout(q, slots) {
     if (q.layout === 'table') {
       let k = 0;
@@ -292,6 +327,11 @@
         : ['order-list', 'ord-item', 'ord-num'];
       return el('ol', { class: list }, q.slots.map((s, i) =>
         el('li', { class: item }, el('span', { class: mark }, s.label), slots[i])));
+    }
+    if (q.layout === 'map') {
+      return el('div', { class: 'pairs map-pairs' }, q.slots.map((s, i) =>
+        el('div', { class: 'pair' },
+          el('div', { class: 'pair-label mark-badge' + (q.map.marks[i].area ? ' area' : '') }, s.label), slots[i])));
     }
     return el('div', { class: 'pairs' }, q.slots.map((s, i) =>
       el('div', { class: 'pair' }, el('div', { class: 'pair-label' }, s.label), slots[i])));
@@ -315,7 +355,10 @@
       el('div', { class: 'chips' }, chips));
     const holder = q.layout === 'table'
       ? el('tr', { class: 'bank-row' }, el('td', { colspan: q.headers.length }, bank))
-      : q.layout === 'pairs' ? bank : el('li', { class: 'bank-item' }, bank);
+      : q.layout === 'pairs' || q.layout === 'map' ? bank : el('li', { class: 'bank-item' }, bank);
+    // Слова на карти бирају исто поље као и поље испод карте (marks[i] је поље i).
+    const marks = q.layout === 'map' && state.map ? state.map.marks : [];
+    marks.forEach((m, i) => m.addEventListener('click', () => tapSlot(i)));
 
     function tapSlot(i) {
       if (state.answered) return;
@@ -355,6 +398,10 @@
           : el('span', { class: 'ph' }, i !== active ? '…' : q.layout === 'table' ? '↓' : 'изабери ↓'));
         b.setAttribute('aria-label', `${q.slots[i].label}: ${j !== null ? q.bank[j] : 'празно'}`);
       });
+      marks.forEach((m, i) => {
+        m.classList.toggle('active', i === active);
+        m.classList.toggle('filled', filled[i] !== null);
+      });
       chips.forEach((c, j) => { c.disabled = filled.includes(j); });
       if (active < 0) holder.remove();
       else slots[active].closest('tr, li, .pair').after(holder);
@@ -377,6 +424,11 @@
           b.replaceChildren(el('span', { class: 'val' }, it.yours ? show(it.yours) : '—'));
           if (!it.ok) b.append(el('span', { class: 'fix' }, `✓ ${show(it.right)}`));
           b.setAttribute('aria-label', `${it.label}: ${it.yours || 'празно'}${it.ok ? ' – тачно' : `, тачно је: ${it.right}`}`);
+        });
+        marks.forEach((m, i) => {
+          m.disabled = true;
+          m.classList.remove('active', 'filled');
+          m.classList.add(result.items[i].ok ? 'ok' : 'bad');
         });
         chips.forEach((c) => { c.disabled = true; });
       }
@@ -413,7 +465,7 @@
       complete: () => input.value.trim() !== '',
       reveal(result) {
         input.disabled = true;
-        input.classList.add(result.score === 1 ? 'ok' : 'bad');
+        input.classList.add(result.points === result.max ? 'ok' : 'bad');
       }
     };
   }
@@ -427,11 +479,11 @@
     state.view = null;
 
     $('q-number').textContent = `${state.mode === 'bonus' ? '⭐ Бонус' : 'Питање'} ${state.index + 1}/${total}`;
-    $('q-score').textContent = `⭐ ${fmt(state.score)}`;
+    $('q-score').textContent = `⭐ ${state.points}`;
     $('q-progress').style.width = `${(state.index / total) * 100}%`;
 
     const cat = labelsFor(state.mode)[q.category];
-    $('q-category').textContent = `${cat.icon} ${cat.label}`;
+    $('q-category').textContent = `${cat.icon} ${cat.label} · ${pts(Tasks.maxPoints(q))}`;
 
     const fig = $('q-figure');
     fig.hidden = !q.image;
@@ -441,6 +493,11 @@
     } else {
       $('q-image').removeAttribute('src');
     }
+
+    const mapBox = $('q-map');
+    state.map = q.map ? buildMap(q, kindOf(q) === 'slots') : null;
+    mapBox.hidden = !state.map;
+    mapBox.replaceChildren(...(state.map ? [state.map.node] : []));
 
     $('q-text').textContent = q.text;
     const hint = taskHint(q);
@@ -467,10 +524,11 @@
   const PRAISE = ['Тачно! 🎉', 'Браво! ⭐', 'Одлично! 👏', 'Тако је! ✅', 'Супер! 🌟'];
 
   function verdictFor(q, result) {
-    if (result.score === 1) return { cls: 'ok', text: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
-    if (result.score > 0) {
+    const won = ` (+${pts(result.points)})`;
+    if (result.points === result.max) return { cls: 'ok', text: PRAISE[Math.floor(Math.random() * PRAISE.length)] + won };
+    if (result.points > 0) {
       const wrong = result.wrongPicks ? `, погрешно означено: ${result.wrongPicks}` : '';
-      return { cls: 'part', text: `Делимично тачно: ${result.correct} од ${result.total}${wrong} (+${fmt(result.score)} ⭐)` };
+      return { cls: 'part', text: `Делимично тачно: ${result.points} од ${pts(result.max)}${wrong}` };
     }
     const kind = kindOf(q);
     if (kind === 'choice' || kind === 'input') return { cls: 'bad', text: `Нетачно 😕 Тачан одговор је: ${q.answer}` };
@@ -480,15 +538,23 @@
     return { cls: 'bad', text: 'Нетачно 😕 Погледај тачне одговоре изнад.' };
   }
 
-  // Оцењује одговор (и делимично тачан доноси део поена) и приказује објашњење.
+  // Оцењује одговор (сваки тачан део задатка доноси поен) и приказује објашњење.
   function submit(response) {
     if (state.answered) return;
     state.answered = true;
     const q = state.questions[state.index];
     const result = Tasks.grade(q, response);
-    state.score += result.score;
-    if (result.score < 1) state.review.push({ q, result });
+    state.points += result.points;
+    state.max += result.max;
+    if (result.points < result.max) state.review.push({ q, result });
     state.view.reveal(result, response);
+    if (state.map && kindOf(q) === 'choice') {
+      state.map.marks.forEach((m, i) => {
+        const letter = q.map.marks[i].label;
+        if (letter === q.answer) m.classList.add('ok');
+        else if (letter === response) m.classList.add('bad');
+      });
+    }
     $('q-check').hidden = true;
 
     const v = verdictFor(q, result);
@@ -503,7 +569,7 @@
     if (showEx) exImg.src = imgSrc(q.explainImage);
     if (q.image) $('q-credit').replaceChildren(credit(q.image, true) || '');
 
-    $('q-score').textContent = `⭐ ${fmt(state.score)}`;
+    $('q-score').textContent = `⭐ ${state.points}`;
     $('q-progress').style.width = `${((state.index + 1) / state.questions.length) * 100}%`;
 
     const fb = $('q-feedback');
@@ -558,38 +624,39 @@
     return el('li', null,
       img ? el('img', { src: imgSrc(img), alt: '' }) : null,
       el('p', { class: 'rq' }, q.text),
+      q.map ? el('div', { class: 'review-map' }, buildMap(q, false).node) : null,
       body,
-      result.score > 0 ? el('p', { class: 'rs' }, `Освојено ${fmt(result.score)} од 1 ⭐`) : null,
+      result.points > 0 ? el('p', { class: 'rs' }, `Освојено ${result.points} од ${pts(result.max)} ⭐`) : null,
       el('p', { class: 'rx' }, q.explanation));
   }
 
   function endGame() {
-    const total = state.questions.length;
-    // Збир делимичних поена (нпр. 1/3 + 2/3) може да има ситну грешку у последњој децимали.
-    const score = Math.round(state.score * 100) / 100;
+    const result = { points: state.points, max: state.max };
+    const pct = result.max ? result.points / result.max : 0;
     const bonus = state.mode === 'bonus';
     go('end');
 
     $('end-title').textContent = bonus ? 'Крај бонус рунде!' : 'Крај игре!';
     $('end-menu-main').hidden = bonus;
     $('end-menu-bonus').hidden = !bonus;
-    $('end-score').textContent = fmt(score);
-    $('end-total').textContent = total;
-    $('end-message').textContent = (bonus ? bonusEndMessage : endMessage)(score / total);
+    $('end-score').textContent = result.points;
+    $('end-total').textContent = result.max;
+    $('end-unit').textContent = Tasks.pointsWord(result.max);
+    $('end-message').textContent = (bonus ? bonusEndMessage : endMessage)(pct);
 
-    const filled = Math.floor((score / total) * 5 + 1e-9);
+    const filled = Math.floor(pct * 5 + 1e-9);
     $('end-stars').replaceChildren(...Array.from({ length: 5 }, (_, i) =>
       el('span', { class: i < filled ? '' : 'off', style: `animation-delay:${i * 0.12}s` }, '⭐')));
 
     const best = readBest(state.mode);
     const record = $('end-record');
     record.hidden = false;
-    if (best === null || score > best) {
-      writeBest(state.mode, score);
+    if (best === null || better(result, best)) {
+      writeBest(state.mode, result);
       record.textContent = best === null ? '' : '🌟 Нови рекорд!';
       record.hidden = best === null;
     } else {
-      record.textContent = `Твој најбољи резултат${bonus ? ' у бонус питањима' : ''}: ${fmt(best)}/10`;
+      record.textContent = `Твој најбољи резултат${bonus ? ' у бонус питањима' : ''}: ${bestText(best)}`;
     }
 
     const review = $('end-review');
