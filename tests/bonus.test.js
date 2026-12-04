@@ -46,7 +46,7 @@ test('every bonus question is valid and ordering tasks offer only other orders o
   for (let round = 0; round < 30; round++) {
     for (const q of Bonus.allBonusQuestions()) {
       check(q);
-      if (Tasks.kindOf(q) !== 'choice') continue;
+      if (Tasks.kindOf(q) !== 'choice' || q.category === 'vremeplov') continue;
       const def = Bonus.BANK[q.category].find((d) => d.id === q.id);
       if (def.order) {
         assert.equal(q.answer, def.order.join(' → '), q.id);

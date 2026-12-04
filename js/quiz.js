@@ -2,6 +2,7 @@
 (function (root) {
   const D = typeof module !== 'undefined' ? require('./data.js') : root;
   const Tasks = typeof module !== 'undefined' ? require('./tasks.js') : root.Tasks;
+  const V = typeof module !== 'undefined' ? require('./vremeplov.js') : root.Vremeplov;
   const P = D.PERSONS;
   const M = D.MONASTERIES;
   const RULERS = D.RULER_ORDER;
@@ -633,18 +634,28 @@
 
   // ---------- 8. Лента времена ----------
   // [година, догађај, о коме говори, чињенице које опис догађаја открива или проверава]
+  // 'dog:<id>' је догађај из времеплова (js/vremeplov.js) за који постоје и питања у категорији „Времеплов“.
   const EVENTS = [
-    [1166, 'Стефан Немања постаје велики жупан', ['nemanja'], [F.titula('nemanja'), F.vlada('nemanja')]],
+    [1166, 'Стефан Немања постаје велики жупан', ['nemanja'], [F.titula('nemanja'), F.vlada('nemanja'), 'dog:nemanja']],
+    [1172, 'Немања постаје вазал Византије', ['nemanja'], [F.vek('nemanja'), 'dog:vazal']],
     [1189, 'Немања дочекује Фридриха Барбаросу у Нишу', ['nemanja'], [F.vek('nemanja')]],
-    [1196, 'Немања се одриче престола и замонашује', ['nemanja'], [F.vlada('nemanja')]],
+    [1190, 'Немања губи битку на Морави', ['nemanja'], [F.vek('nemanja'), 'dog:morava']],
+    [1196, 'Немања се одриче престола и замонашује', ['nemanja'], [F.vlada('nemanja'), 'dog:stefan']],
     [1198, 'Немања и Сава обнављају Хиландар', ['nemanja', 'sava', 'hilandar'], [F.ktitor('hilandar'), F.godina('hilandar'), F.vek('nemanja')]],
-    [1217, 'Стефан Првовенчани постаје краљ', ['stefan'], ['prvi-kralj', F.vek('stefan')]],
-    [1219, 'Сава постаје први српски архиепископ', ['sava'], ['arhiepiskop']],
+    [1199, 'Немања умире у Хиландару', ['nemanja'], [F.vek('nemanja'), 'dog:nemanja-smrt']],
+    [1217, 'Стефан Првовенчани постаје краљ', ['stefan'], ['prvi-kralj', F.vek('stefan'), 'dog:kraljevina']],
+    [1219, 'Сава постаје први српски архиепископ', ['sava'], ['arhiepiskop', 'dog:autokefalnost']],
     [1234, 'Владислав преотима круну од Радослава', ['vladislav', 'radoslav'], [F.vlada('vladislav'), F.vlada('radoslav')]],
-    [1282, 'Драгутин препушта престо Милутину', ['dragutin', 'milutin'], [F.vlada('dragutin'), F.vlada('milutin')]],
-    [1331, 'Душан постаје краљ', ['dusan'], [F.vlada('dusan'), F.titula('dusan')]],
-    [1346, 'Душан се крунише за цара', ['dusan'], ['prvi-car', F.titula('dusan'), F.vek('dusan')]],
-    [1349, 'Душан доноси законик', ['dusan'], ['zakonik', F.vek('dusan')]],
+    [1276, 'Драгутин збацује оца Уроша I код Гацка', ['dragutin', 'uros1'], [F.vlada('dragutin'), F.vlada('uros1'), 'dog:gacko']],
+    [1282, 'Драгутин препушта престо Милутину', ['dragutin', 'milutin'], [F.vlada('dragutin'), F.vlada('milutin'), 'dog:dezevo']],
+    [1299, 'Милутин склапа мир са Византијом', ['milutin'], [F.vek('milutin'), 'dog:milutin-vizantija']],
+    [1330, 'Битка код Велбужда', ['decanski', 'dusan'], ['dog:velbuzd']],
+    [1331, 'Душан постаје краљ', ['dusan'], [F.vlada('dusan'), F.titula('dusan'), 'dog:dusan-kralj']],
+    [1340, 'Насликана Света лоза у Дечанима', ['decani'], ['dog:sveta-loza']],
+    [1346, 'Душан се крунише за цара', ['dusan'], ['prvi-car', F.titula('dusan'), F.vek('dusan'), 'dog:dusan-car']],
+    [1349, 'Душан доноси законик', ['dusan'], ['zakonik', F.vek('dusan'), 'dog:zakonik']],
+    [1355, 'Урош V постаје цар', ['uros5'], [F.vlada('uros5'), F.titula('uros5'), 'dog:uros-car']],
+    [1365, 'Вукашин постаје савладар цара Уроша', ['uros5'], [F.vek('uros5'), F.titula('uros5'), 'dog:vukasin']],
     [1371, 'Умире Урош V, последњи Немањић', ['uros5'], ['poslednji', F.vlada('uros5')]]
   ];
 
@@ -1189,6 +1200,79 @@
     return out.concat(h);
   }
 
+  // ---------- 15. Времеплов ----------
+  // Догађаји о Немањићима са листе у js/vremeplov.js:
+  // [о коме говоре, чињенице које се проверавају, чињенице које открива текст питања].
+  const VREM = {
+    nemanja: [['nemanja'], [F.vlada('nemanja')], [F.vek('nemanja')]],
+    vazal: [['nemanja'], [], [F.vek('nemanja')]],
+    morava: [['nemanja'], [], [F.vek('nemanja')]],
+    stefan: [['stefan', 'nemanja'], [F.vlada('stefan'), F.vlada('nemanja')], [F.titula('stefan'), F.vek('stefan')]],
+    'nemanja-smrt': [['nemanja'], [], [F.vek('nemanja')]],
+    kraljevina: [['stefan'], ['prvi-kralj'], []],
+    autokefalnost: [['sava'], ['arhiepiskop'], []],
+    gacko: [['dragutin', 'uros1'], [F.vlada('dragutin'), F.vlada('uros1')], []],
+    dezevo: [['milutin', 'dragutin'], [F.vlada('milutin'), F.vlada('dragutin')], [F.titula('milutin'), F.vek('milutin')]],
+    'milutin-vizantija': [['milutin'], [], [F.vek('milutin')]],
+    velbuzd: [['decanski', 'dusan'], [], []],
+    'dusan-kralj': [['dusan', 'decanski'], [F.vlada('dusan'), F.vlada('decanski')], [F.titula('dusan'), F.vek('dusan')]],
+    ston: [['dusan'], [], [F.vek('dusan')]],
+    'sveta-loza': [['decani'], [], []],
+    patrijarsija: [['dusan'], [], []],
+    'dusan-car': [['dusan'], ['prvi-car'], ['prvi-car', F.titula('dusan'), F.vek('dusan')]],
+    zakonik: [['dusan'], ['zakonik'], ['zakonik', F.vek('dusan')]],
+    'uros-car': [['uros5', 'dusan'], [F.vlada('uros5'), F.vlada('dusan')], [F.titula('uros5'), F.vek('uros5')]],
+    vukasin: [['uros5'], [], [F.titula('uros5'), F.vek('uros5')]],
+    marica: [['uros5'], [], []]
+  };
+  // Иста питања већ постоје међу питањима за уписивање (почетак владавине, upis-fix).
+  const VREM_NOT_TYPED = ['nemanja', 'stefan', 'kraljevina', 'autokefalnost', 'dezevo', 'dusan-kralj', 'dusan-car', 'zakonik'];
+  // Догађаји у којима се помиње неки Немањић не питају ко је тада владао.
+  const NAMES_RULER = /Немањ(?!ић)|Првовенчан|Радослав|Владислав|Урош|Драгутин|Милутин|Дечанск|Душан|Вукан/;
+  const rulersIn = (y) => RULERS.filter((id) => P[id].titles.some((t) => t.from <= y && y <= t.to));
+  // Владар Србије у години y, ако је једини владао и годину пре и годину после ње (иначе null).
+  function onlyRuler(y) {
+    const around = [y - 1, y, y + 1].map(rulersIn);
+    return around.every((list) => list.length === 1 && list[0] === around[1][0]) ? around[1][0] : null;
+  }
+
+  function vremeplovQuestions() {
+    const out = [];
+    Object.entries(VREM).forEach(([id, [subjects, asks, shows]]) => {
+      const e = V.byId(id);
+      const person = subjects.find((s) => P[s]);
+      const facts = { asks: ['dog:' + id].concat(asks), explainImage: person ? P[person].image : null };
+      out.push(q(Object.assign({
+        id: 'vrem-god-' + id, category: 'vremeplov', subject: subjects[0], shows,
+        text: `${e.text} – које године?`, answer: `${e.y}.`,
+        pool: V.nearYears(e, 6).map((y) => `${y}.`), explanation: V.describe(e)
+      }, facts)));
+      if (!VREM_NOT_TYPED.includes(id)) {
+        out.push(Tasks.makeInput(task(Object.assign({
+          id: 'upis-vrem-' + id, category: 'upisi', subjects, shows: shows.filter(notVek),
+          text: `${e.text} – које године?`, explanation: V.describe(e)
+        }, facts)), e.y, 'година', e.also));
+      }
+    });
+    // Упоредни времеплов: шта се у свету догађало док је владао неки Немањић.
+    V.EVENTS.filter((e) => V.sure(e) && !V.isRange(e) && !NAMES_RULER.test(e.text)).forEach((e) => {
+      const r = onlyRuler(e.y);
+      if (!r) return;
+      const near = RULERS.filter((x) => x !== r && Math.abs(RULERS.indexOf(x) - RULERS.indexOf(r)) <= 2);
+      // Драгутин је после 1282. владао само Сремом.
+      const notRuling = (x) => !(x === 'dragutin' && e.y >= 1282 && e.y <= 1316);
+      out.push(q({
+        id: 'vrem-ko-' + e.id, category: 'vremeplov', subject: r,
+        asks: [F.vlada(r), F.vek(r)], shows: ['dog:' + e.id],
+        text: `${e.y}. године: ${V.sentence(e.text)} Ко је тада владао Србијом?`,
+        answer: name(r), must: near.filter(notRuling).map(name), pool: RULERS.filter(notRuling).map(name),
+        explanation: `${V.describe(e)} Србијом је тада владао ${name(r)}: ${reignText(P[r].titles)}.`,
+        explainImage: P[r].image
+      }));
+    });
+    return out;
+  }
+
   const CATEGORY_LABELS = Object.assign({
     vlast: { icon: '👑', label: 'Владавина и титуле' },
     rodjenje: { icon: '🍼', label: 'Рођење' },
@@ -1197,15 +1281,16 @@
     stablo: { icon: '🌳', label: 'Родбина и стабло' },
     'slika-vladar': { icon: '🖼️', label: 'Препознај на фресци' },
     'slika-manastir': { icon: '🏛️', label: 'Препознај задужбину' },
-    mesto: { icon: '🧭', label: 'Где се налази?' }
+    mesto: { icon: '🧭', label: 'Где се налази?' },
+    vremeplov: { icon: '🕰️', label: 'Времеплов' }
   }, Tasks.TASK_LABELS);
 
-  // Распоред једне игре од 10 питања: 5 питања са избором (владавина, рођење или отац,
-  // задужбина или стабло, фреска и задужбина на слици или на карти), 3 задатка као на
+  // Распоред једне игре од 10 питања: 5 питања са избором (владавина, рођење, отац или
+  // времеплов, задужбина или стабло, фреска и задужбина на слици или на карти), 3 задатка као на
   // такмичењу (један може бити карта) и 2 питања у која се уписује година или век.
   // Ставка са више категорија узима једну од њих.
   const GAME_PLAN = [
-    'vlast', ['rodjenje', 'otac'], ['zaduzbina', 'stablo'], 'slika-vladar', ['slika-manastir', 'mesto'],
+    'vlast', ['rodjenje', 'otac', 'vremeplov'], ['zaduzbina', 'stablo'], 'slika-vladar', ['slika-manastir', 'mesto'],
     ['redosled', 'lenta'], ['povezi', 'tabela', 'karta'], ['vise', 'tn', 'razvrstaj'], 'upisi', 'upisi'
   ];
 
@@ -1214,7 +1299,7 @@
     [].concat(
       vlastQuestions(), rodjenjeQuestions(), otacQuestions(), zaduzbinaQuestions(), stabloQuestions(), slikaQuestions(),
       mestoQuestions(), redosledQuestions(), lentaQuestions(), poveziQuestions(), tabelaQuestions(), kartaQuestions(),
-      viseQuestions(), tnQuestions(), razvrstajQuestions(), upisiQuestions()
+      viseQuestions(), tnQuestions(), razvrstajQuestions(), upisiQuestions(), vremeplovQuestions()
     ).forEach((x) => x && !unique.has(x.id) && unique.set(x.id, x));
     return Array.from(unique.values());
   }
@@ -1226,7 +1311,9 @@
     });
   }
 
-  const api = { generateGame, allQuestions, relation, CATEGORY_LABELS, GAME_PLAN };
+  // Догађаји из времеплова који се питају и у главној игри.
+  const TIMELINE_IDS = Object.keys(VREM);
+  const api = { generateGame, allQuestions, relation, CATEGORY_LABELS, GAME_PLAN, TIMELINE_IDS };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Quiz = api;
 })(typeof window !== 'undefined' ? window : globalThis);

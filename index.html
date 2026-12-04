@@ -29,13 +29,15 @@
         <p>Има и задатака као на такмичењу: повежи појмове, попуни табелу, постави догађаје на ленту времена,
           означи тачно или нетачно, а понекад упиши годину или век. Као на такмичењу, сваки тачан део задатка
           доноси 1 поен: табела са шест поља вреди 6 поена, а питање са једним одговором 1 поен.</p>
-        <p>На крају игре чекају те и <strong>бонус питања о средњем веку</strong>, као на такмичењу из историје.</p>
+        <p>На крају игре чекају те и <strong>бонус питања о средњем веку</strong>, као на такмичењу из историје.
+          Године из <strong>🕰️ Времеплова</strong> долазе и у питањима, па их можеш прво погледати.</p>
         <p id="best-score" class="best" hidden></p>
         <p id="offline-ready" class="offline-ready" hidden>✈️ Игра је сачувана на овом уређају и ради и без интернета.</p>
       </div>
       <div class="menu">
         <button class="btn btn-primary btn-big" data-action="start">▶ Почни игру</button>
         <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
+        <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
         <button class="btn btn-link" data-action="credits">Извори и аутори слика</button>
       </div>
     </section>
@@ -86,11 +88,13 @@
         <button class="btn btn-bonus" data-action="bonus">⭐ Бонус питања: средњи век</button>
         <p class="bonus-hint">Питања и задаци о Византији, Францима, Арабљанима, крсташима, Словенима… као на такмичењу из историје за 6. разред.</p>
         <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
+        <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
         <button class="btn btn-link" data-action="home">🏠 Почетна</button>
       </div>
       <div id="end-menu-bonus" class="menu" hidden>
         <button class="btn btn-bonus btn-big" data-action="bonus">⭐ Још бонус питања</button>
         <button class="btn btn-secondary" data-action="start">👑 Квиз о Немањићима</button>
+        <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
         <button class="btn btn-link" data-action="home">🏠 Почетна</button>
       </div>
       <div id="end-review" class="review" hidden>
@@ -121,6 +125,22 @@
       </div>
     </section>
 
+    <!-- Времеплов -->
+    <section id="screen-vremeplov" class="screen" aria-labelledby="vremeplov-title">
+      <div class="page-head">
+        <button class="btn-icon" data-action="home" title="Почетна" aria-label="Почетна">←</button>
+        <h2 id="vremeplov-title">Времеплов</h2>
+      </div>
+      <p class="hint">Упоредни времеплов за 6. разред: шта се догађало у свету и код нас од 4. до 15. века.
+        Златном бојом су означени владари и периоди, а црвеном догађаји из времена Немањића.
+        Ове године долазе и у питањима!</p>
+      <nav id="timeline-jump" class="chips timeline-jump" aria-label="Векови"></nav>
+      <div id="timeline"></div>
+      <div class="menu">
+        <button class="btn btn-primary" data-action="start">▶ Почни игру</button>
+      </div>
+    </section>
+
     <!-- Извори -->
     <section id="screen-credits" class="screen" aria-labelledby="credits-title">
       <div class="page-head">
@@ -143,6 +163,7 @@
   </main>
 
   <script src="js/data.js"></script>
+  <script src="js/vremeplov.js"></script>
   <script src="js/tasks.js"></script>
   <script src="js/quiz.js"></script>
   <script src="js/bonus.js"></script>

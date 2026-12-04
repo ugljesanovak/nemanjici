@@ -620,6 +620,33 @@ button.mark:disabled { cursor: default; }
 .credits-list img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
 .credits-list strong { display: block; }
 
+/* Времеплов */
+.timeline-jump {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  padding: 10px 0;
+  margin: 8px 0;
+}
+.timeline-jump .chip-btn { min-width: 48px; }
+.timeline-century h3 { margin: 0 0 10px; color: var(--red); }
+.timeline-span { color: var(--muted); font-size: 0.85rem; font-weight: 400; margin-left: 4px; }
+.timeline-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.timeline-item {
+  display: grid;
+  grid-template-columns: 7.5em 1fr;
+  gap: 12px;
+  padding: 6px 10px;
+  border-left: 4px solid var(--line);
+  border-radius: 0 8px 8px 0;
+}
+.timeline-item.band { background: var(--gold-light); border-left-color: var(--gold); }
+.timeline-item.nemanjic { border-left-color: var(--red); }
+.timeline-item.nemanjic .timeline-year { color: var(--red); }
+.timeline-year { font-weight: 700; font-variant-numeric: tabular-nums; }
+.timeline-note { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+
 @media (max-width: 560px) {
   body { font-size: 17px; }
   .card { padding: 16px; }
@@ -649,6 +676,8 @@ button.mark:disabled { cursor: default; }
   .fill-table th { font-size: 0.8rem; }
   .fill-table .slot { padding: 4px 6px; font-size: 0.85rem; }
   .chip-btn { padding: 8px 12px; }
+  .timeline-jump .chip-btn { min-width: 0; padding: 6px 9px; }
+  .timeline-item { grid-template-columns: 5.6em 1fr; gap: 8px; padding: 6px 8px; font-size: 0.95rem; }
 }
 
 /* На најужим телефонима карта је широка само око 240 пиксела, па су слова мања да се не додирују. */

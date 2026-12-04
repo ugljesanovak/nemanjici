@@ -4,8 +4,10 @@
 // Остале врсте задатака (Т/Н, више тачних, повежи, табела, разврстај, лента времена, поређај,
 // упиши) описане су код својих група у BANK, а праве се помоћу tasks.js.
 // `topic` спречава да се у истој рунди појаве два питања о истој теми.
+// Питања из времеплова (категорија „Времеплов“, уписивање и задаци) праве се од листе у vremeplov.js.
 (function (root) {
   const Tasks = typeof module !== 'undefined' ? require('./tasks.js') : root.Tasks;
+  const V = typeof module !== 'undefined' ? require('./vremeplov.js') : root.Vremeplov;
   const shuffle = Tasks.shuffle;
 
   function permutations(items) {
@@ -1376,15 +1378,16 @@
     uljez: { icon: '🔍', label: 'Уљез у низу' },
     narodi: { icon: '🧭', label: 'Народи и земље' },
     slika: { icon: '🖼️', label: 'Погледај слику' },
-    gde: { icon: '📍', label: 'Где је то?' }
+    gde: { icon: '📍', label: 'Где је то?' },
+    vremeplov: { icon: '🕰️', label: 'Времеплов' }
   }, Tasks.TASK_LABELS);
 
   // Распоред једне бонус рунде од 10 питања: 3 питања са избором (укључујући место на карти),
   // 5 задатака као на такмичењу (Т/Н, више тачних, повежи, карта, табела, разврставање,
   // лента времена или ређање) и 2 питања у која се уписује година или век.
-  // Ставка са више категорија узима једну од њих.
+  // Ставка са више категорија узима једну од њих. Задаци и уписивање укључују и године из времеплова.
   const BONUS_PLAN = [
-    'slika', ['hronologija', 'pojmovi', 'licnosti'], ['tacno', 'uljez', 'narodi', 'gde'],
+    'slika', ['hronologija', 'pojmovi', 'licnosti', 'vremeplov'], ['tacno', 'uljez', 'narodi', 'gde'],
     'tn', 'vise', ['povezi', 'karta'], ['tabela', 'razvrstaj'], ['lenta', 'redosled'], 'upisi', 'upisi'
   ];
 
@@ -1455,10 +1458,211 @@
       }));
   }
 
+  // ---------- Времеплов (js/vremeplov.js) ----------
+  // Свака година са листе постаје питање са избором (година, догађај, век, период, владар),
+  // насумични део њих и питање за уписивање, а задаци (лента, поређај, Т/Н, више тачних,
+  // разврстај, повежи) сваки пут се састављају од других догађаја. Чињеница 'vr:<id>' везује
+  // питања о истом догађају, да рунда у једном питању не би показала одговор на друго.
+
+  const vr = (e) => 'vr:' + e.id;
+  const QUIZ = V.EVENTS.filter((e) => e.quiz !== false);
+  const YEAR_EVENTS = QUIZ.filter((e) => V.sure(e) && !V.isRange(e));
+  const RANGE_EVENTS = QUIZ.filter((e) => V.sure(e) && V.isRange(e));
+  const RULER_EVENTS = RANGE_EVENTS.filter((e) => e.who && !e.ask);
+  const BY_CENTURY = {};
+  QUIZ.filter((e) => !V.isPerson(e) && V.centuryOf(e)).forEach((e) => {
+    const c = V.centuryOf(e);
+    (BY_CENTURY[c] = BY_CENTURY[c] || []).push(e);
+  });
+  const CENTURIES = Object.keys(BY_CENTURY).map(Number);
+
+  const phrase = (e) => V.capitalize(V.shortText(e));
+  const span = (e) => `${e.y}–${e.to}.`;
+  const yearQuestion = (e) => `${e.text} – које године?`;
+  const centuryText = (c) => `${c}. век траје од ${(c - 1) * 100 + 1}. до ${c * 100}. године.`;
+  const yearsWord = (n) => (/(^|[^1])[234]$/.test(String(n)) ? 'године' : 'година');
+  const sample = (list, n) => shuffle(list).slice(0, n);
+  const distinct = (events) => new Set(events.map(phrase)).size === events.length;
+  // Чланови низа поређани по удаљености од године y (једнако удаљени насумичним редом).
+  const nearest = (list, y, key) => shuffle(list).sort((a, b) => Math.abs(key(a) - y) - Math.abs(key(b) - y));
+  // Колико догађаја са листе има ту годину (рачунајући и спорне године).
+  const atYear = (y) => QUIZ.filter((o) => V.dated(o) && !V.isRange(o) && V.accepted(o).includes(y)).length;
+
+  function vrBase(id, category, e, text, explanation) {
+    return { id, category, subject: e.topic, text, image: null, explanation, explainImage: null, asks: [vr(e)], shows: [] };
+  }
+
+  // Питање са избором; погрешни одговори су 3 насумична међу 6 најближих из `near`.
+  function vrChoice(id, e, text, answer, near, explanation) {
+    const wrong = sample(Array.from(new Set(near)).filter((x) => x !== answer).slice(0, 6), 3);
+    if (wrong.length < 3) return null;
+    return Object.assign(vrBase(id, 'vremeplov', e, text, explanation), { answer, options: shuffle([answer].concat(wrong)) });
+  }
+
+  function vremeplovChoice() {
+    const out = [];
+    YEAR_EVENTS.forEach((e) => {
+      out.push(vrChoice('vr-god-' + e.id, e, yearQuestion(e), `${e.y}.`, V.nearYears(e, 6).map((y) => `${y}.`), V.describe(e)));
+      // „Шта се догодило…“ само за године у којима је на листи један догађај.
+      if (atYear(e.y) > 1) return;
+      const others = nearest(YEAR_EVENTS.filter((o) => o.y !== e.y), e.y, (o) => o.y);
+      out.push(vrChoice('vr-sta-' + e.id, e, `Шта се догодило ${e.y}. године?`, phrase(e), others.map(phrase), V.describe(e)));
+    });
+    RANGE_EVENTS.forEach((e) => {
+      const text = e.ask || `${e.text} – од које до које године ${e.verb || (e.who ? 'је владао' : 'је трајао')}?`;
+      // Прво периоди исте врсте: уз владара године других владара, уз рат године других ратова.
+      const kind = (o) => Boolean(o.who) === Boolean(e.who);
+      const others = RANGE_EVENTS.filter((o) => o !== e);
+      const near = nearest(others.filter(kind), e.y, (o) => o.y)
+        .concat(nearest(others.filter((o) => !kind(o)), e.y, (o) => o.y)).map(span);
+      out.push(vrChoice('vr-raspon-' + e.id, e, text, span(e), near, V.describe(e)));
+    });
+    RULER_EVENTS.forEach((e) => {
+      const near = nearest(RULER_EVENTS.filter((o) => o.who !== e.who), e.y, (o) => o.y).map((o) => o.who);
+      out.push(vrChoice('vr-ko-' + e.id, e, `Ко је владао од ${e.y}. до ${e.to}. године?`, e.who, near, V.describe(e)));
+    });
+    QUIZ.forEach((e) => {
+      const c = V.centuryOf(e);
+      if (!c) return;
+      const near = [1, -1, 2, -2, 3, -3].map((d) => c + d).filter((x) => x >= 4 && x <= 16).slice(0, 4).map((x) => `${x}. век`);
+      out.push(vrChoice('vr-vek-' + e.id, e, `${e.text} – у ком веку?`, `${c}. век`, near, `${V.describe(e)} ${centuryText(c)}`));
+    });
+    return out.filter(Boolean);
+  }
+
+  // Питања за уписивање бирају се насумично, да не потисну остала питања из категорије „Упиши“.
+  function vremeplovTyped() {
+    const typed = (id, e, text, answer, unit, also, explanation) =>
+      Tasks.makeInput(vrBase(id, 'upisi', e, text, explanation), answer, unit, also);
+    const years = QUIZ.filter((e) => V.dated(e) && !V.isRange(e) && e.exact !== false);
+    const out = sample(years, 10).map((e) => typed('vr-upis-' + e.id, e, yearQuestion(e), e.y, 'година', e.also, V.describe(e)));
+    sample(YEAR_EVENTS.filter((e) => V.centuryOf(e)), 4).forEach((e) => {
+      const c = V.centuryOf(e);
+      const q = typed('vr-upisvek-' + e.id, e, `${e.y}. године: ${V.sentence(e.text)} Ком веку припада та година?`,
+        c, 'век', null, `${V.describe(e)} ${centuryText(c)}`);
+      q.shows = [vr(e)];
+      out.push(q);
+    });
+    sample(QUIZ.filter((e) => V.centuryOf(e)), 3).forEach((e) => {
+      const c = V.centuryOf(e);
+      out.push(typed('vr-vekupis-' + e.id, e, `${e.text} – у ком веку?`, c, 'век', null, `${V.describe(e)} ${centuryText(c)}`));
+    });
+    for (let i = 0, found = 0; i < 30 && found < 3; i++) {
+      const a = sample(YEAR_EVENTS, 1)[0];
+      const b = sample(YEAR_EVENTS.filter((o) => o.y - a.y >= 10 && o.y - a.y <= 200), 1)[0];
+      const id = b && `vr-koliko-${a.id}-${b.id}`;
+      if (!b || out.some((q) => q.id === id)) continue;
+      const d = b.y - a.y;
+      const q = typed(id, a, `${a.y}. године: ${V.sentence(a.text)} ${b.y}. године: ${V.sentence(b.text)} ` +
+        'Колико је година прошло између та два догађаја?', d, 'број', null, `${b.y} − ${a.y} = ${d} ${yearsWord(d)}.`);
+      Object.assign(q, { subjects: Array.from(new Set([a.topic, b.topic])), asks: [], shows: [vr(a), vr(b)] });
+      out.push(q);
+      found++;
+    }
+    return out;
+  }
+
+  function vrTask(id, category, text, asks, shows, explanation) {
+    return {
+      id, category, subject: 'vremeplov', text, image: null, explanation, explainImage: null,
+      asks: asks.map(vr), shows: shows.map(vr)
+    };
+  }
+
+  // До `count` задатака; `make(n)` враћа n-ти задатак или null.
+  function vrVariants(count, make) {
+    const out = [];
+    for (let i = 0; i < count * 10 && out.length < count; i++) {
+      const t = make(out.length + 1);
+      if (t) out.push(t);
+    }
+    return out;
+  }
+
+  // k догађаја из распона од највише `width` година, чије се године разликују бар за `gap`.
+  function spreadEvents(k, width, gap) {
+    const anchor = sample(YEAR_EVENTS, 1)[0];
+    const out = [];
+    shuffle(YEAR_EVENTS.filter((e) => Math.abs(e.y - anchor.y) <= width / 2)).forEach((e) => {
+      if (out.length < k && out.every((o) => Math.abs(o.y - e.y) >= gap && phrase(o) !== phrase(e))) out.push(e);
+    });
+    return out.length === k ? out : null;
+  }
+
+  const listWithYears = (events, sep) => events.map((e) => `${V.label(e)} ${phrase(e)}`).join(sep);
+
+  function vremeplovTasks() {
+    return [].concat(
+      vrVariants(3, (n) => {
+        const picked = spreadEvents(6, 200, 1);
+        if (!picked) return null;
+        const extra = picked.pop();
+        picked.sort((a, b) => a.y - b.y);
+        const t = vrTask(`vr-lenta-${n}`, 'lenta', DEFAULT_TEXT.lenta, picked.concat(extra), picked,
+          `${listWithYears(picked, '; ')}. Вишак: ${phrase(extra)} (${V.label(extra)}).`);
+        return Tasks.makeSlots(t, 'timeline', picked.map((e) => [`${e.y}.`, phrase(e)]), [phrase(extra)]);
+      }),
+      vrVariants(3, (n) => {
+        const picked = spreadEvents(5, 300, 5);
+        if (!picked) return null;
+        picked.sort((a, b) => a.y - b.y);
+        const t = vrTask(`vr-redosled-${n}`, 'redosled', 'Поређај догађаје по реду, од најстаријег до најновијег.', picked, [],
+          `${listWithYears(picked, ', ')}.`);
+        return Tasks.makeSlots(t, 'order', picked.map((e, i) => [`${i + 1}.`, phrase(e)]));
+      }),
+      vrVariants(3, (n) => {
+        const picked = spreadEvents(4, 300, 1);
+        if (!picked) return null;
+        picked.sort((a, b) => a.y - b.y);
+        const trueCount = 1 + Math.floor(Math.random() * 3);
+        const rows = picked.map((e, i) => {
+          const ok = i < trueCount;
+          const year = ok ? e.y : sample(V.nearYears(e, 4), 1)[0];
+          return [`${phrase(e)} – ${year}.`, ok ? 'Т' : 'Н'];
+        });
+        const t = vrTask(`vr-tn-${n}`, 'tn', 'Да ли је уз догађај написана тачна година? Означи Т (тачно) или Н (нетачно).',
+          picked, picked, V.sentence(`Тачне године: ${picked.map((e) => `${phrase(e)} – ${V.label(e)}`).join('; ')}`));
+        return Tasks.makeGrid(t, ['Т', 'Н'], shuffle(rows));
+      }),
+      vrVariants(3, (n) => {
+        const c = sample(CENTURIES, 1)[0];
+        const right = sample(BY_CENTURY[c], 2 + Math.floor(Math.random() * 2));
+        const wrong = sample((BY_CENTURY[c - 1] || []).concat(BY_CENTURY[c + 1] || []), 5 - right.length);
+        if (right.length < 2 || right.length + wrong.length < 5 || !distinct(right.concat(wrong))) return null;
+        const t = vrTask(`vr-vise-${n}`, 'vise', `Који од ових догађаја припадају ${c}. веку?`, right.concat(wrong), [],
+          `У ${c}. веку: ${right.map((e) => `${phrase(e)} (${V.label(e)})`).join(', ')}. ` +
+          `Остало: ${wrong.map((e) => `${phrase(e)} (${V.label(e)})`).join(', ')}.`);
+        return Tasks.makeMulti(t, right.map(phrase), wrong.map(phrase));
+      }),
+      vrVariants(2, (n) => {
+        const starts = CENTURIES.filter((c) => [c, c + 1, c + 2].every((x) => (BY_CENTURY[x] || []).length >= 2));
+        const c = sample(starts, 1)[0];
+        const columns = [c, c + 1, c + 2];
+        const rows = columns.flatMap((x) => sample(BY_CENTURY[x], 2).map((e) => [e, x]));
+        if (!distinct(rows.map(([e]) => e))) return null;
+        const t = vrTask(`vr-razvrstaj-${n}`, 'razvrstaj', 'Разврстај догађаје по вековима.', rows.map(([e]) => e), [],
+          columns.map((x) => `${x}. век: ${rows.filter((r) => r[1] === x).map(([e]) => `${phrase(e)} (${V.label(e)})`).join(', ')}`).join('. ') + '.');
+        return Tasks.makeGrid(t, columns.map((x) => `${x}. век`), shuffle(rows.map(([e, x]) => [phrase(e), `${x}. век`])));
+      }),
+      vrVariants(2, (n) => {
+        const sorted = RULER_EVENTS.slice().sort((a, b) => a.y - b.y);
+        const start = Math.floor(Math.random() * (sorted.length - 6));
+        const picked = sample(sorted.slice(start, start + 7), 5);
+        const extra = picked.pop();
+        const all = picked.concat(extra);
+        const t = vrTask(`vr-povezi-${n}`, 'povezi', 'Повежи владара са годинама његове владавине.', all, all,
+          `${picked.map((e) => `${e.who}: ${span(e)}`).join('; ')} Вишак: ${span(extra)} (${extra.who}).`);
+        return Tasks.makeSlots(t, 'pairs', picked.map((e) => [e.who, span(e)]), [span(extra)]);
+      })
+    );
+  }
+
+  const vremeplovQuestions = () => vremeplovChoice().concat(vremeplovTyped(), vremeplovTasks());
+
   function allBonusQuestions() {
     return Object.keys(BANK)
       .flatMap((type) => BANK[type].map((d) => build(type, d)))
-      .concat(typedVariants().map((d) => build('upisi', d)));
+      .concat(typedVariants().map((d) => build('upisi', d)), vremeplovQuestions());
   }
 
   function generateBonusRound() {

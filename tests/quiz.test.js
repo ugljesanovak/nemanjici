@@ -4,6 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const Quiz = require('../js/quiz.js');
 const Tasks = require('../js/tasks.js');
+const Vremeplov = require('../js/vremeplov.js');
 const { PERSONS: P, MONASTERIES: M, RULER_ORDER, IMAGE_CREDITS } = require('../js/data.js');
 const { useSeededRandom, checkQuestion, matchesPlan, factConflicts } = require('./check.js');
 
@@ -328,6 +329,9 @@ test('typed answers agree with the data and only ask about a single century', ()
     else if (q.id.startsWith('upis-vekv-')) {
       expected = century(reignFrom(id));
       assert.equal(century(reignTo(id)), expected, q.id);
+    } else if (q.id.startsWith('upis-vrem-')) {
+      expected = Vremeplov.byId(id).y;
+      assert.match(q.explanation, new RegExp(`${expected}\\.`), q.id);
     } else {
       assert.match(q.id, /^upis-fix-\d+$/);
       expected = Number(id);

@@ -92,7 +92,7 @@
 
   // ---------- Навигација ----------
 
-  const SCREENS = ['home', 'quiz', 'end', 'learn', 'credits'];
+  const SCREENS = ['home', 'quiz', 'end', 'learn', 'vremeplov', 'credits'];
   let current = 'home';
 
   function show(name) {
@@ -118,7 +118,7 @@
 
   window.addEventListener('popstate', (e) => {
     const s = e.state && e.state.screen;
-    show(s === 'learn' || s === 'credits' ? s : 'home');
+    show(['learn', 'vremeplov', 'credits'].includes(s) ? s : 'home');
   });
 
   function renderHome() {
@@ -775,6 +775,40 @@
     card.classList.add('flash');
   }
 
+  // ---------- Времеплов ----------
+
+  const Vremeplov = window.Vremeplov;
+  // Црвеном се истичу догађаји из времена Немањића (и сви о којима се пита у главној игри).
+  const nemanjic = (e) => ['nemanjici', 'dusan'].includes(e.topic) || Quiz.TIMELINE_IDS.includes(e.id);
+
+  let timelineBuilt = false;
+  function buildTimeline() {
+    if (timelineBuilt) return;
+    timelineBuilt = true;
+    const sections = Vremeplov.sections();
+    // Скок на век, тако да наслов века не остане испод траке са вековима (која може имати два реда).
+    const jump = (c) => window.scrollTo({
+      top: $('vek-' + c).getBoundingClientRect().top + window.scrollY - $('timeline-jump').offsetHeight - 8,
+      behavior: 'smooth'
+    });
+    $('timeline-jump').replaceChildren(...sections.map(({ c }) =>
+      el('button', { class: 'chip-btn', 'aria-label': `${c}. век`, onclick: () => jump(c) }, Vremeplov.ROMAN[c])));
+    $('timeline').replaceChildren(...sections.map(({ c, events }) =>
+      el('section', { class: 'card timeline-century', id: 'vek-' + c },
+        el('h3', null, `${Vremeplov.ROMAN[c]} век `, el('span', { class: 'timeline-span' }, `${(c - 1) * 100 + 1}–${c * 100}.`)),
+        el('ol', { class: 'timeline-list' }, events.map((e) =>
+          el('li', { class: ['timeline-item', e.band && 'band', nemanjic(e) && 'nemanjic'].filter(Boolean).join(' ') },
+            el('span', { class: 'timeline-year' }, Vremeplov.label(e)),
+            el('span', { class: 'timeline-text' },
+              Vremeplov.capitalize(e.text),
+              e.note ? el('small', { class: 'timeline-note' }, Vremeplov.sentence(e.note)) : null)))))));
+  }
+
+  function openTimeline() {
+    buildTimeline();
+    go('vremeplov');
+  }
+
   // ---------- Извори ----------
 
   function openCredits() {
@@ -795,6 +829,7 @@
     start: () => startGame('main'),
     bonus: () => startGame('bonus'),
     learn: openLearn,
+    timeline: openTimeline,
     credits: openCredits,
     home: () => go('home'),
     quit: quitGame,
