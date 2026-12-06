@@ -11,9 +11,13 @@
   const Bonus = window.Bonus;
   const Tasks = window.Tasks;
   const Scores = window.Scores;
+  const Dvoboj = window.Dvoboj;
   const pts = (n) => `${n} ${Tasks.pointsWord(n)}`;
-  const SCORE_KEYS = { main: 'nemanjici-scores', bonus: 'nemanjici-bonus-scores' };
+  const SCORE_KEYS = { main: 'nemanjici-scores', bonus: 'nemanjici-bonus-scores', duel: 'nemanjici-duel-scores' };
   const PLAYER_KEY = 'nemanjici-player';
+  const DUELS_KEY = 'nemanjici-duels';
+  const DUEL_API = 'api/dvoboj';
+  const MODE_LABELS = { main: '👑 Немањићи', bonus: '⭐ Средњи век' };
   // Ранији рекорди нису бележили време, па не могу да уђу у табелу и бришу се.
   const OLD_BEST_KEYS = ['nemanjici-best', 'nemanjici-bonus-best', 'nemanjici-best-points', 'nemanjici-bonus-best-points'];
 
@@ -91,7 +95,7 @@
     }
   }
 
-  const readScores = (mode) => Scores.parseScores(load(SCORE_KEYS[mode]));
+  const readScores = (mode) => (mode === 'duel' ? Dvoboj.parseScores : Scores.parseScores)(load(SCORE_KEYS[mode]));
 
   function writeScores(mode, table) {
     const key = SCORE_KEYS[mode];
@@ -111,15 +115,25 @@
       : el('span', { class: 'avatar empty', 'aria-hidden': 'true' }, '👤');
   }
 
+  // Противник и исход у табели двобоја; резултат противника стиже кад заврши своју игру.
+  function rivalLine(x) {
+    const game = x.mode === 'bonus' ? '⭐' : '👑';
+    if (!x.opponent) return `${game} ⚔️ чека се противник`;
+    if (!x.theirs) return `${game} ⚔️ ${x.opponent} · ⏳ чека се резултат`;
+    const o = Dvoboj.outcome(x, x.theirs);
+    return `${game} ⚔️ ${x.opponent} ${x.theirs.points}/${x.theirs.max} · ${o > 0 ? '🏆 победа' : o < 0 ? 'пораз' : '🤝 нерешено'}`;
+  }
+
   // Табела најбољих резултата; `mark` је нови резултат који се истиче.
-  function scoreTable(table, mark) {
-    if (!table.length) return el('p', { class: 'hint' }, 'Још нема резултата. Одиграј игру и упиши се на табелу!');
+  function scoreTable(table, mark, empty) {
+    if (!table.length) return el('p', { class: 'hint' }, empty || 'Још нема резултата. Одиграј игру и упиши се на табелу!');
     return el('ol', { class: 'board' }, table.map((x, i) =>
       el('li', { class: x === mark ? 'me' : null },
         el('span', { class: 'rank' }, ['🥇', '🥈', '🥉'][i] || `${i + 1}.`),
         avatarNode(x.avatar),
         el('span', { class: 'who' }, playerName(x.name),
-          el('small', null, new Date(x.date).toLocaleDateString('sr-Cyrl'))),
+          el('small', null, new Date(x.date).toLocaleDateString('sr-Cyrl')),
+          x.code ? el('small', { class: 'rival' }, rivalLine(x)) : null),
         el('span', { class: 'pts' }, `${x.points}/${x.max}`),
         el('span', { class: 'time', title: x.timeUp ? 'Време је истекло' : null },
           `${x.timeUp ? '⏰' : '⏱'} ${Scores.formatTime(x.ms)}`))));
@@ -127,15 +141,17 @@
 
   // ---------- Навигација ----------
 
-  const SCREENS = ['home', 'quiz', 'end', 'learn', 'vremeplov', 'credits', 'scores', 'profile'];
+  const SCREENS = ['home', 'quiz', 'end', 'learn', 'vremeplov', 'credits', 'scores', 'profile', 'duel'];
   let current = 'home';
 
   function show(name) {
-    // Игра напуштена пре краја (дугметом „назад“ или „прекини“) се не бележи.
+    // Игра напуштена пре краја (дугметом „назад“ или „прекини“) се не бележи,
+    // а започет двобој може да се настави док не истекне време.
     if (name !== 'quiz') stopTimer();
     SCREENS.forEach((s) => $('screen-' + s).classList.toggle('active', s === name));
     current = name;
     if (name === 'home') renderHome();
+    if (name === 'duel') renderDuels();
     window.scrollTo(0, 0);
   }
 
@@ -155,7 +171,9 @@
 
   window.addEventListener('popstate', (e) => {
     const s = e.state && e.state.screen;
-    show(['learn', 'vremeplov', 'credits', 'scores', 'profile'].includes(s) ? s : 'home');
+    // Двобој у коме је одговорено на сва питања бележи се и кад се изађе дугметом „назад“.
+    if (current === 'quiz' && state.duel && gameDone()) return endGame();
+    show(['learn', 'vremeplov', 'credits', 'scores', 'profile', 'duel'].includes(s) ? s : 'home');
   });
 
   function renderHome() {
@@ -165,28 +183,34 @@
           : el('strong', null, 'Упиши своје име или надимак'),
         el('small', null, player.name ? 'Додирни да промениш име или слику.' : 'Ако желиш, додај и слику.')),
       el('span', { class: 'player-edit', 'aria-hidden': 'true' }, '✏️'));
+    const waiting = duelsToSee();
+    $('duel-badge').hidden = !waiting;
+    $('duel-badge').textContent = waiting;
   }
 
   // ---------- Игра ----------
 
   const state = {
     mode: 'main', questions: [], index: 0, points: 0, answered: false, review: [], view: null, map: null,
-    started: 0, ended: 0, timeUp: false, timer: null
+    started: 0, ended: 0, timeUp: false, timer: null, duel: null
   };
   const labelsFor = (mode) => (mode === 'bonus' ? Bonus : Quiz).CATEGORY_LABELS;
   const kindOf = Tasks.kindOf;
+  const gameDone = () => state.answered && state.index + 1 === state.questions.length;
 
-  function startGame(mode) {
+  // `duel` (код, питања и докле се стигло) када се игра двобој.
+  function startGame(mode, duel) {
     try {
-      state.questions = mode === 'bonus' ? Bonus.generateBonusRound() : Quiz.generateGame();
+      state.questions = duel ? duel.questions : mode === 'bonus' ? Bonus.generateBonusRound() : Quiz.generateGame();
     } catch (error) {
       console.error('Неуспешно покретање квиза:', error);
       window.alert('Игра не може да се покрене јер нема довољно исправних питања. Провери податке о питањима.');
       return;
     }
     state.mode = mode;
-    state.index = 0;
-    state.points = 0;
+    state.duel = duel ? duel.code : null;
+    state.index = duel ? duel.progress.index : 0;
+    state.points = duel ? duel.progress.points : 0;
     state.review = [];
     state.ended = 0;
     state.timeUp = false;
@@ -195,7 +219,7 @@
     });
     go('quiz');
     renderQuestion();
-    startTimer();
+    startTimer(duel ? duel.progress.started : Date.now());
   }
 
   // ---------- Време ----------
@@ -204,9 +228,9 @@
   const elapsed = () => Math.min(Scores.TIME_LIMIT_MS, (state.ended || Date.now()) - state.started);
   const timeLeft = () => Scores.TIME_LIMIT_MS - elapsed();
 
-  function startTimer() {
+  function startTimer(started) {
     stopTimer();
-    state.started = Date.now();
+    state.started = started;
     state.timer = setInterval(tick, 250);
     renderTimer();
   }
@@ -556,7 +580,7 @@
     state.answered = false;
     state.view = null;
 
-    $('q-number').textContent = `${state.mode === 'bonus' ? '⭐ Бонус' : 'Питање'} ${state.index + 1}/${total}`;
+    $('q-number').textContent = `${state.duel ? '⚔️ ' : ''}${state.mode === 'bonus' ? '⭐ Бонус' : 'Питање'} ${state.index + 1}/${total}`;
     $('q-score').textContent = `⭐ ${state.points} / ${Tasks.ROUND_POINTS}`;
     $('q-progress').style.width = `${(state.index / total) * 100}%`;
 
@@ -630,6 +654,11 @@
       state.ended = Date.now();
       stopTimer();
       renderTimer();
+    }
+    // Двобој се чува после сваког одговора, да би могао да се настави (или забележи) и ако се страница затвори.
+    if (state.duel) {
+      const progress = { index: state.index + 1, points: state.points, started: state.started, ended: state.ended };
+      updateDuel(state.duel, (d) => { if (d.progress) d.progress = progress; });
     }
     state.view.reveal(result, response);
     if (state.map && kindOf(q) === 'choice') {
@@ -724,11 +753,14 @@
     };
     const pct = max ? entry.points / max : 0;
     const bonus = state.mode === 'bonus';
+    const duel = state.duel;
     go('end');
 
-    $('end-title').textContent = state.timeUp ? '⏰ Време је истекло!' : bonus ? 'Крај бонус рунде!' : 'Крај игре!';
-    $('end-menu-main').hidden = bonus;
-    $('end-menu-bonus').hidden = !bonus;
+    $('end-title').textContent = state.timeUp ? '⏰ Време је истекло!' : duel ? '⚔️ Крај двобоја!'
+      : bonus ? 'Крај бонус рунде!' : 'Крај игре!';
+    $('end-menu-main').hidden = bonus || !!duel;
+    $('end-menu-bonus').hidden = !bonus || !!duel;
+    $('end-menu-duel').hidden = !duel;
     $('end-score').textContent = entry.points;
     $('end-total').textContent = max;
     $('end-unit').textContent = Tasks.pointsWord(max);
@@ -742,20 +774,37 @@
     $('end-stars').replaceChildren(...Array.from({ length: 5 }, (_, i) =>
       el('span', { class: i < filled ? '' : 'off', style: `animation-delay:${i * 0.12}s` }, '⭐')));
 
-    const { table, rank } = Scores.addScore(readScores(state.mode), entry);
-    writeScores(state.mode, table);
+    let saved;
+    if (duel) {
+      saved = recordResult(duel, entry);
+    } else {
+      saved = Scores.addScore(readScores(state.mode), entry);
+      saved.mark = entry;
+      writeScores(state.mode, saved.table);
+    }
+    const { table, rank, mark } = saved;
     $('end-record').textContent = rank === 1 ? '🥇 Прво место на табели најбољих!'
       : rank ? `🏅 Твој резултат је на табели најбољих: ${rank}. место!`
         : `Овај резултат није међу ${Scores.TOP} најбољих. Покушај поново!`;
-    $('end-board-title').textContent = `🏆 Најбољи резултати – ${bonus ? 'средњи век' : 'Немањићи'}`;
-    $('end-board').replaceChildren(scoreTable(table, entry));
+    $('end-board-title').textContent = duel ? '⚔️ Најбољи резултати – двобој'
+      : `🏆 Најбољи резултати – ${bonus ? 'средњи век' : 'Немањићи'}`;
+    $('end-board').replaceChildren(scoreTable(table, mark));
+    if (duel) syncDuels();
+    renderEndDuel();
 
     const review = $('end-review');
     review.hidden = state.review.length === 0;
     $('end-review-list').replaceChildren(...state.review.map(reviewItem));
   }
 
+  // Изласком из двобоја игра се само паузира: време тече, а игра може да се настави док не истекне.
   function quitGame() {
+    if (state.duel) {
+      if (gameDone()) return endGame();
+      const ok = window.confirm('Изађи из двобоја? Време и даље тече – игру можеш да наставиш у „⚔️ Двобој“ док не истекне 15 минута.');
+      if (ok) go('duel');
+      return;
+    }
     if (state.index === 0 && !state.answered) return go('home');
     if (window.confirm('Да ли желиш да прекинеш игру?')) go('home');
   }
@@ -920,7 +969,8 @@
 
   function renderBoard() {
     document.querySelectorAll('[data-board]').forEach((b) => b.classList.toggle('active', b.dataset.board === board));
-    $('scores-board').replaceChildren(scoreTable(readScores(board)));
+    $('scores-board').replaceChildren(scoreTable(readScores(board), null,
+      board === 'duel' ? 'Још нема резултата из двобоја. Изазови некога на ⚔️ двобој!' : null));
   }
 
   function openScores() {
@@ -931,13 +981,16 @@
   // ---------- Име и слика играча ----------
 
   let draftAvatar = null;
+  let profileBack = 'home';
 
   function renderDraft() {
     $('profile-avatar').replaceChildren(avatarNode(draftAvatar));
     $('profile-remove').hidden = !draftAvatar;
   }
 
-  function openProfile() {
+  // `back` је екран на који се враћа после чувања (нпр. двобој, кад је име потребно).
+  function openProfile(back) {
+    profileBack = back || 'home';
     draftAvatar = player.avatar;
     $('profile-name').value = player.name;
     renderDraft();
@@ -991,8 +1044,434 @@
     if (!save(PLAYER_KEY, JSON.stringify(player))) {
       window.alert('Име и слика не могу да се сачувају на овом уређају, па важе само док је игра отворена.');
     }
-    go('home');
+    go(profileBack);
   }
+
+  // ---------- Двобој ----------
+  // Играч прави тест на серверу и шаље код другом играчу. Свако игра кад стигне,
+  // а резултат противника види се кад и сам заврши. Питања и започета игра чувају се
+  // у прегледачу док се игра не заврши, па игра може да се настави и после затварања странице.
+
+  const readDuels = () => Dvoboj.parseDuels(load(DUELS_KEY), Date.now());
+  const writeDuels = (list) => save(DUELS_KEY, JSON.stringify(list));
+  const findDuel = (code) => readDuels().find((d) => d.code === code) || null;
+  const rivalOf = (d) => d.players[1 - d.seat];
+  const playable = (d) => !d.players[d.seat].result && !!d.questions;
+
+  // Мења двобој и одмах га чува; враћа измењени двобој или null ако га више нема.
+  function updateDuel(code, change) {
+    const list = readDuels();
+    const d = list.find((x) => x.code === code);
+    if (!d) return null;
+    change(d);
+    writeDuels(list);
+    return d;
+  }
+
+  function removeDuel(code) {
+    writeDuels(readDuels().filter((d) => d.code !== code));
+  }
+
+  // Нов двобој из одговора сервера (направљен или прихваћен), са питањима за игру.
+  function addDuel(data, token) {
+    const v = data.duel;
+    const d = {
+      code: data.code, token, seat: data.seat, mode: v.mode, max: v.max, created: v.created, expires: v.expires,
+      added: Date.now(), players: v.players, questions: data.questions, progress: null, sent: false, news: false
+    };
+    return writeDuels([d].concat(readDuels().filter((x) => x.code !== d.code))) && !!findDuel(d.code);
+  }
+
+  // Свој резултат у двобоју: важи први који се забележи, а улази и на табелу најбољих из двобоја.
+  function recordResult(code, entry) {
+    let fresh = false;
+    const d = updateDuel(code, (x) => {
+      const mine = x.players[x.seat];
+      if (!mine.result) {
+        mine.result = Dvoboj.cleanResult(entry, x.max);
+        fresh = !!mine.result;
+      }
+      if (mine.result) {
+        x.progress = null;
+        x.questions = null;
+      }
+    });
+    const table = readScores('duel');
+    if (!fresh) {
+      const mark = table.find((x) => x.code === code) || null;
+      return { table, rank: table.indexOf(mark) + 1, mark };
+    }
+    const rival = rivalOf(d);
+    const mark = Object.assign({}, entry, {
+      mode: d.mode, code, opponent: rival ? rival.name : null, theirs: rival ? rival.result : null
+    });
+    const added = Scores.addScore(table, mark);
+    writeScores('duel', added.table);
+    return { table: added.table, rank: added.rank, mark };
+  }
+
+  // Кад се сазна ко је противник и колико је освојио, допуњује се и табела најбољих из двобоја.
+  function updateDuelScore(d) {
+    const rival = rivalOf(d);
+    const table = readScores('duel');
+    const x = table.find((s) => s.code === d.code);
+    if (!x || !rival) return;
+    const theirs = rival.result || null;
+    if (x.opponent === rival.name && JSON.stringify(x.theirs) === JSON.stringify(theirs)) return;
+    x.opponent = rival.name;
+    x.theirs = theirs;
+    writeScores('duel', table);
+  }
+
+  // Започет двобој добија резултат и кад се не заврши на екрану: кад је одговорено на сва
+  // питања, а страница затворена, или кад истекне 15 минута (рачунају се поени освојени до тада).
+  function settleDuels() {
+    const now = Date.now();
+    const playing = current === 'quiz' ? state.duel : null;
+    readDuels().forEach((d) => {
+      const p = d.progress;
+      if (!p || d.code === playing || !playable(d)) return;
+      const end = p.ended || p.started + Scores.TIME_LIMIT_MS;
+      if (!p.ended && now < end) return;
+      recordResult(d.code, {
+        name: player.name, avatar: player.avatar, points: p.points, max: d.max,
+        ms: Math.min(Scores.TIME_LIMIT_MS, end - p.started), date: end, timeUp: !p.ended
+      });
+    });
+  }
+
+  // Захтев серверу; грешка има `offline`, `status` и `missing` (двобоја више нема на серверу).
+  async function duelApi(body, code) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    let response;
+    let data = null;
+    try {
+      response = await fetch(body ? DUEL_API : `${DUEL_API}?code=${code}`, body
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }
+        : { cache: 'no-store', signal: ctrl.signal });
+      data = await response.json().catch(() => null);
+    } catch (e) {
+      throw Object.assign(new Error('Нема интернета или сервер не одговара. Покушај поново.'), { offline: true });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (response.ok && data) return data;
+    throw Object.assign(new Error((data && data.error) || 'Сервер тренутно не ради. Покушај мало касније.'),
+      { status: response.status, missing: !!(data && data.missing) });
+  }
+
+  let syncing = null;
+  let syncAgain = false;
+
+  // Шаље свој резултат ако још није стигао на сервер и проверава шта је урадио противник.
+  function syncDuels() {
+    settleDuels();
+    if (syncing) {
+      syncAgain = true;
+      return syncing;
+    }
+    syncing = (async () => {
+      for (const d of readDuels()) {
+        const mine = d.players[d.seat].result;
+        const rival = rivalOf(d);
+        const send = mine && !d.sent;
+        if (!send && rival && rival.result) continue;
+        try {
+          const data = await duelApi(send ? Object.assign({ action: 'result', code: d.code, token: d.token }, mine) : null, d.code);
+          const next = updateDuel(d.code, (x) => Dvoboj.applyView(x, data.duel));
+          if (next) updateDuelScore(next);
+        } catch (error) {
+          if (error.missing) removeDuel(d.code);
+          // Резултат који сервер одбије не шаље се поново.
+          else if (send && (error.status === 400 || error.status === 403)) updateDuel(d.code, (x) => { x.sent = true; });
+          else break;
+        }
+      }
+    })().finally(() => {
+      syncing = null;
+      if (syncAgain) {
+        syncAgain = false;
+        syncDuels();
+      }
+      refreshDuelViews();
+    });
+    return syncing;
+  }
+
+  // Освежава оно што је на екрану кад стигну нови подаци са сервера.
+  function refreshDuelViews() {
+    if (current === 'home') renderHome();
+    else if (current === 'duel') renderDuels();
+    else if (current === 'scores' && board === 'duel') renderBoard();
+    else if (current === 'end' && state.duel) {
+      renderEndDuel();
+      const table = readScores('duel');
+      $('end-board').replaceChildren(scoreTable(table, table.find((x) => x.code === state.duel)));
+    }
+  }
+
+  let invite = null;
+  let duelBusy = false;
+
+  function duelMsg(text, cls) {
+    const box = $('duel-msg');
+    box.hidden = !text;
+    box.textContent = text || '';
+    box.className = `duel-msg${cls ? ` ${cls}` : ''}`;
+  }
+
+  // Противник треба да зна с ким игра, па двобој тражи име.
+  function needName() {
+    if (player.name) return true;
+    window.alert('Пре двобоја упиши своје име или надимак, да противник зна с ким игра.');
+    openProfile('duel');
+    return false;
+  }
+
+  function openDuel() {
+    invite = null;
+    duelMsg('');
+    go('duel');
+    syncDuels();
+  }
+
+  async function createDuel(mode) {
+    if (duelBusy || !needName()) return;
+    duelBusy = true;
+    duelMsg('⏳ Прави се тест…');
+    const token = Dvoboj.newToken();
+    try {
+      const data = await duelApi({ action: 'create', mode, name: player.name, token });
+      if (!addDuel(data, token)) return duelMsg('Двобој не може да се сачува у овом прегледачу.', 'bad');
+      duelMsg(`✅ Двобој је спреман! Пошаљи код ${Dvoboj.formatCode(data.code)} ономе кога изазиваш, па играј кад желиш.`, 'ok');
+      renderDuels(data.code);
+    } catch (error) {
+      duelMsg(error.message, 'bad');
+    } finally {
+      duelBusy = false;
+    }
+  }
+
+  // Код откуцан на екрану или стигао у линку ?dvoboj=КОД.
+  async function openCode(text) {
+    const code = Dvoboj.normalizeCode(text);
+    if (!code) return duelMsg('Код двобоја има шест цифара, нпр. 482 913.', 'bad');
+    if (findDuel(code)) {
+      invite = null;
+      duelMsg('');
+      return renderDuels(code);
+    }
+    if (duelBusy) return;
+    duelBusy = true;
+    duelMsg('⏳ Тражи се двобој…');
+    try {
+      const data = await duelApi(null, code);
+      // Тајни знак се прави једном по позиву, да поновљен покушај (нпр. кад пукне веза) уђе на исто место.
+      invite = { duel: data.duel, token: Dvoboj.newToken() };
+      duelMsg('');
+      $('duel-code').value = '';
+      renderInvite();
+      $('duel-invite').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (error) {
+      duelMsg(error.message, 'bad');
+    } finally {
+      duelBusy = false;
+    }
+  }
+
+  function renderInvite() {
+    const box = $('duel-invite');
+    box.hidden = !invite;
+    if (!invite) return box.replaceChildren();
+    const v = invite.duel;
+    box.replaceChildren(...[
+      el('h3', null, `⚔️ ${v.players[0].name} те изазива на двобој!`),
+      el('p', { class: 'duel-meta' }, `${MODE_LABELS[v.mode]} · код ${Dvoboj.formatCode(v.code)}`),
+      v.players[1]
+        ? el('p', { class: 'duel-verdict bad' }, 'Овај двобој је већ прихватио неко други.')
+        : [
+          el('p', null, 'Имаш један покушај и 15 минута. Кад обоје завршите, видећете ко има бољи резултат.'),
+          el('button', { class: 'btn btn-primary btn-big', type: 'button', onclick: joinDuel }, '⚔️ Прихвати и играј')
+        ],
+      el('button', { class: 'btn btn-link', type: 'button', onclick: () => { invite = null; renderInvite(); } }, 'Не сада')
+    ].flat());
+  }
+
+  async function joinDuel() {
+    if (!invite || duelBusy || !needName()) return;
+    duelBusy = true;
+    duelMsg('⏳ Улази се у двобој…');
+    try {
+      const data = await duelApi({ action: 'join', code: invite.duel.code, name: player.name, token: invite.token });
+      if (!addDuel(data, invite.token)) return duelMsg('Двобој не може да се сачува у овом прегледачу.', 'bad');
+      invite = null;
+      renderInvite();
+      duelMsg('');
+      playDuel(data.code);
+    } catch (error) {
+      duelMsg(error.message, 'bad');
+      if (error.missing || error.status === 409) {
+        invite = null;
+        renderInvite();
+      }
+    } finally {
+      duelBusy = false;
+    }
+  }
+
+  // Почиње или наставља игру; време тече од првог почетка, и кад се игра напусти.
+  function playDuel(code) {
+    settleDuels();
+    const d = findDuel(code);
+    if (!d || !playable(d)) return renderDuels(code);
+    const progress = d.progress || { index: 0, points: 0, started: Date.now(), ended: 0 };
+    if (progress.index >= d.questions.length) return renderDuels(code);
+    if (!d.progress) updateDuel(code, (x) => { x.progress = progress; });
+    startGame(d.mode, { code, questions: d.questions, progress });
+  }
+
+  // Позив иде као линк са кодом; где дељење не постоји, позив се копира.
+  async function shareDuel(code) {
+    const d = findDuel(code);
+    if (!d) return;
+    const url = `${location.origin}${location.pathname}?dvoboj=${code}`;
+    const text = `⚔️ ${d.players[0].name} те изазива на двобој у квизу „Немањићи“ (${MODE_LABELS[d.mode]}). Код двобоја: ${Dvoboj.formatCode(code)}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Двобој – Немањићи', text, url });
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      if (current === 'duel') duelMsg('📋 Позив је копиран – налепи га у поруку.', 'ok');
+      else window.alert('📋 Позив је копиран – налепи га у поруку.');
+    } catch (e) {
+      window.prompt('Копирај позив и пошаљи га:', `${text} ${url}`);
+    }
+  }
+
+  function side(name, result, note, win) {
+    return el('div', { class: `side${win ? ' win' : ''}` },
+      el('strong', null, name),
+      result
+        ? [el('span', { class: 'side-pts' }, `${result.points}/${result.max}`),
+          el('span', { class: 'side-time' }, `${result.timeUp ? '⏰' : '⏱'} ${Scores.formatTime(result.ms)}`)]
+        : el('span', { class: 'side-note' }, note));
+  }
+
+  // Ти и противник једно поред другог; резултат противника види се тек кад и сам завршиш.
+  function versus(d) {
+    const mine = d.players[d.seat].result;
+    const rival = rivalOf(d);
+    const o = mine && rival && rival.result ? Dvoboj.outcome(mine, rival.result) : 0;
+    const myNote = !d.questions ? '⚠️ Тест није сачуван на овом уређају' : d.progress ? '⏸ Игра је започета' : '▶ Твој ред';
+    let theirNote = '⏳ Чека се да неко прихвати позив';
+    if (rival) theirNote = rival.result ? '✅ Завршено – резултат видиш кад и ти завршиш' : '⏳ Још није завршено';
+    return el('div', { class: 'versus' },
+      side('Ти', mine, myNote, o > 0),
+      el('span', { class: 'vs', 'aria-hidden': 'true' }, '⚔️'),
+      side(rival ? rival.name : '?', mine && rival ? rival.result : null, theirNote, o < 0));
+  }
+
+  function verdict(d) {
+    const mine = d.players[d.seat].result;
+    const rival = rivalOf(d);
+    if (!mine || !rival || !rival.result) return null;
+    const o = Dvoboj.outcome(mine, rival.result);
+    const why = o && mine.points === rival.result.points ? ' Поена је исто, па одлучује брже време.' : '';
+    if (o > 0) return el('p', { class: 'duel-verdict ok' }, `🏆 Победа! Имаш бољи резултат.${why}`);
+    if (o < 0) return el('p', { class: 'duel-verdict bad' }, `💪 Бољи резултат има ${rival.name}.${why} Следећи пут ће бити боље!`);
+    return el('p', { class: 'duel-verdict part' }, '🤝 Нерешено – исто поена и исто време!');
+  }
+
+  const shareButton = (d) => el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => shareDuel(d.code) },
+    '📤 Пошаљи позив');
+
+  function duelItem(d, focus) {
+    const p = d.progress;
+    const actions = [];
+    if (playable(d)) {
+      const left = p ? Scores.TIME_LIMIT_MS - (Date.now() - p.started) : 0;
+      actions.push(el('button', { class: 'btn btn-primary', type: 'button', onclick: () => playDuel(d.code) },
+        p ? `▶ Настави (још ${Scores.formatTime(left, true)})` : '▶ Играј'));
+    }
+    if (d.seat === 0 && !rivalOf(d)) actions.push(shareButton(d));
+    return el('li', { class: `duel-item${d.news ? ' new' : ''}${focus ? ' flash' : ''}` },
+      el('p', { class: 'duel-meta' },
+        `${MODE_LABELS[d.mode]} · код ${Dvoboj.formatCode(d.code)} · ${new Date(d.added).toLocaleDateString('sr-Cyrl')}`),
+      versus(d),
+      verdict(d),
+      actions.length ? el('div', { class: 'duel-actions' }, actions) : null);
+  }
+
+  // `focus` је код двобоја који се истиче (нпр. управо направљен).
+  function renderDuels(focus) {
+    settleDuels();
+    renderInvite();
+    $('duel-player').replaceChildren(player.name
+      ? el('p', null, 'Играш као ', el('strong', null, player.name), ' · ',
+        el('button', { class: 'btn-inline', type: 'button', 'data-action': 'duel-profile' }, 'промени'))
+      : el('p', null, 'Пре двобоја ',
+        el('button', { class: 'btn-inline', type: 'button', 'data-action': 'duel-profile' }, 'упиши своје име'),
+        ', да противник зна с ким игра.'));
+    const list = readDuels();
+    $('duel-list').replaceChildren(list.length
+      ? el('ul', { class: 'duel-list' }, list.map((d) => duelItem(d, d.code === focus)))
+      : el('p', { class: 'hint' }, 'Још немаш ниједан двобој. Направи нови и изазови некога!'));
+    const item = focus && $('duel-list').querySelector('.flash');
+    if (item) item.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Нов резултат противника је виђен чим се прикаже.
+    if (list.some((d) => d.news)) {
+      list.forEach((d) => { d.news = false; });
+      writeDuels(list);
+    }
+  }
+
+  // Двобој на екрану после игре: ко је бољи, или ко још није завршио.
+  function renderEndDuel() {
+    const box = $('end-duel');
+    const d = state.duel ? findDuel(state.duel) : null;
+    box.hidden = !d;
+    if (!d) return box.replaceChildren();
+    const rival = rivalOf(d);
+    let note = null;
+    if (!rival) note = 'Кад неко прихвати позив и заврши игру, видећеш ко има бољи резултат.';
+    else if (!rival.result) note = `Чим ${rival.name} заврши игру, видећеш ко има бољи резултат.`;
+    box.replaceChildren(...[
+      el('p', { class: 'duel-meta' }, `${MODE_LABELS[d.mode]} · код ${Dvoboj.formatCode(d.code)}`),
+      versus(d),
+      verdict(d),
+      note ? el('p', { class: 'hint' }, note) : null,
+      !d.sent && !syncing ? el('p', { class: 'hint' }, '📡 Резултат још није послат. Биће послат сам чим веза са сервером проради.') : null,
+      d.seat === 0 && !rival ? el('div', { class: 'duel-actions' }, shareButton(d)) : null
+    ].filter(Boolean));
+    if (d.news) updateDuel(d.code, (x) => { x.news = false; });
+  }
+
+  // Број двобоја који чекају играча: нов резултат противника или игра која може да се игра.
+  function duelsToSee() {
+    settleDuels();
+    return readDuels().filter((d) => d.news || playable(d)).length;
+  }
+
+  // Док је на екрану двобој, повремено се провери да ли је противник завршио.
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && (current === 'duel' || (current === 'end' && state.duel))) syncDuels();
+  }, 30 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && current !== 'quiz') syncDuels();
+  });
+  window.addEventListener('online', () => {
+    if (current !== 'quiz') syncDuels();
+  });
+
+  $('duel-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') openCode($('duel-code').value);
+  });
 
   // ---------- Догађаји ----------
 
@@ -1003,7 +1482,12 @@
     timeline: openTimeline,
     credits: openCredits,
     scores: openScores,
-    profile: openProfile,
+    profile: () => openProfile(),
+    duel: openDuel,
+    'duel-main': () => createDuel('main'),
+    'duel-bonus': () => createDuel('bonus'),
+    'duel-open': () => openCode($('duel-code').value),
+    'duel-profile': () => openProfile('duel'),
     'pick-photo': () => $('profile-file').click(),
     'remove-photo': () => {
       draftAvatar = null;
@@ -1030,6 +1514,19 @@
 
   history.replaceState({ screen: 'home' }, '');
   show('home');
+
+  // Позив за двобој стиже као линк ?dvoboj=КОД; код се уклања из адресе, да се позив не отвара поново.
+  const params = new URLSearchParams(location.search);
+  if (params.has('dvoboj')) {
+    const code = params.get('dvoboj');
+    params.delete('dvoboj');
+    const rest = params.toString();
+    history.replaceState({ screen: 'home' }, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+    openDuel();
+    openCode(code);
+  } else {
+    syncDuels();
+  }
 
   // ---------- Игра без интернета ----------
 

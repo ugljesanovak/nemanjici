@@ -39,14 +39,15 @@
   }
 
   // Табела сачувана у прегледачу; неисправни уноси се прескачу.
-  function parseScores(json) {
+  // `extra(x)` враћа додатна поља уноса (нпр. противника у двобоју).
+  function parseScores(json, extra) {
     const list = parseJson(json);
     if (!Array.isArray(list)) return [];
     return list
       .filter((x) => x && Number.isInteger(x.points) && x.points >= 0
         && Number.isInteger(x.max) && x.max >= x.points && x.max > 0
         && Number.isFinite(x.ms) && x.ms >= 0 && x.ms <= TIME_LIMIT_MS && Number.isFinite(x.date))
-      .map((x) => ({
+      .map((x) => Object.assign({
         name: cleanName(x.name),
         avatar: isAvatar(x.avatar) ? x.avatar : null,
         points: x.points,
@@ -54,7 +55,7 @@
         ms: x.ms,
         date: x.date,
         timeUp: x.timeUp === true
-      }))
+      }, extra ? extra(x) : null))
       .sort(compare)
       .slice(0, TOP);
   }

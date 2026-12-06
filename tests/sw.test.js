@@ -8,13 +8,18 @@ const ROOT = path.join(__dirname, '..');
 const SW_URL = 'https://nemanjici.example/sw.js';
 const withoutSearch = (url) => { const u = new URL(url, SW_URL); u.search = ''; u.hash = ''; return u.href; };
 
-// Покреће sw.js у лажном окружењу прегледача; кеш је обична мапа URL → садржај.
+// Покреће sw.js у лажном окружењу прегледача; кеш је обична мапа URL → садржај,
+// а `puts` су праве адресе које је service worker сачувао током рада.
 function loadServiceWorker(fetchImpl) {
   const stored = new Map();
+  const puts = [];
   const handlers = {};
   const cache = {
     addAll: async (urls) => { for (const url of urls) stored.set(withoutSearch(url), 'сачувано при инсталацији'); },
-    put: async (request, response) => { stored.set(withoutSearch(request.url), await response.text()); }
+    put: async (request, response) => {
+      puts.push(request.url);
+      stored.set(withoutSearch(request.url), await response.text());
+    }
   };
   const context = {
     URL, Response, console,
@@ -39,7 +44,7 @@ function loadServiceWorker(fetchImpl) {
   context.self = context;
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), context);
-  return { handlers, stored };
+  return { handlers, stored, puts };
 }
 
 async function install(sw) {
@@ -101,6 +106,25 @@ test('online requests use and save the newest file; offline requests and page re
   const missing = await request(sw, 'https://nemanjici.example/images/nema.jpg').response;
   assert.equal(missing.type, 'error');
   assert.equal(request(sw, 'https://commons.wikimedia.org/wiki/File:Studenica.jpg').response, undefined);
+});
+
+test('duel requests always go to the server and are never saved', async () => {
+  const sw = loadServiceWorker(async () => new Response('{"duel":{}}'));
+  await install(sw);
+  assert.equal(request(sw, 'https://nemanjici.example/api/dvoboj?code=482913').response, undefined);
+  assert.ok(![...sw.stored.keys()].some((url) => url.includes('/api/')));
+});
+
+test('a page opened from a duel invite link is shown but not saved as a separate copy', async () => {
+  const sw = loadServiceWorker(async () => new Response('нова верзија'));
+  await install(sw);
+  const page = request(sw, 'https://nemanjici.example/?dvoboj=482913', 'navigate');
+  assert.equal(await (await page.response).text(), 'нова верзија');
+  await page.done();
+  assert.deepEqual(sw.puts, []);
+  const home = request(sw, 'https://nemanjici.example/', 'navigate');
+  await home.done();
+  assert.deepEqual(sw.puts, ['https://nemanjici.example/']);
 });
 
 test('a network that does not answer within 4 seconds falls back to the saved copy', async (t) => {

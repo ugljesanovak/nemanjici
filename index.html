@@ -34,10 +34,13 @@
           На табели најбољих боље је место са више поена, а кад је поена исто – брже урађена игра.</p>
         <p>У <strong>🕰️ Времеплову</strong> погледај шта се у свету догађало док су Немањићи владали Србијом.
           После игре чекају те и <strong>бонус питања о средњем веку</strong>.</p>
+        <p>У <strong>⚔️ Двобоју</strong> изазови друга или другарицу: обоје решавате исти тест, свако кад стигне,
+          а на крају видите ко има бољи резултат.</p>
         <p id="offline-ready" class="offline-ready" hidden>✈️ Игра је сачувана на овом уређају и ради и без интернета.</p>
       </div>
       <div class="menu">
         <button class="btn btn-primary btn-big" data-action="start">▶ Почни игру</button>
+        <button class="btn btn-secondary" data-action="duel">⚔️ Двобој<span id="duel-badge" class="badge duel-badge" hidden></span></button>
         <button class="btn btn-secondary" data-action="scores">🏆 Најбољи резултати</button>
         <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
         <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
@@ -86,6 +89,11 @@
         <p id="end-time" class="end-time"></p>
         <p id="end-message" class="end-message"></p>
         <p id="end-record" class="record"></p>
+      </div>
+      <div id="end-duel" class="card duel-end" hidden></div>
+      <div id="end-menu-duel" class="menu" hidden>
+        <button class="btn btn-primary btn-big" data-action="duel">⚔️ Моји двобоји</button>
+        <button class="btn btn-link" data-action="home">🏠 Почетна</button>
       </div>
       <div id="end-menu-main" class="menu">
         <button class="btn btn-primary btn-big" data-action="start">🔄 Играј поново</button>
@@ -158,6 +166,7 @@
       <nav class="tabs" aria-label="Игре">
         <button class="tab active" data-board="main">👑 Немањићи</button>
         <button class="tab" data-board="bonus">⭐ Средњи век</button>
+        <button class="tab" data-board="duel">⚔️ Двобој</button>
       </nav>
       <p class="hint">Боље је место са више поена, а кад је поена исто – брже урађена игра.
         Резултати се чувају само на овом уређају.</p>
@@ -182,11 +191,41 @@
         </div>
         <label for="profile-name" class="field-label">Име или надимак</label>
         <input id="profile-name" class="text-input" type="text" maxlength="20" autocomplete="nickname" placeholder="нпр. Марко или Витез">
-        <p class="hint">Слика није обавезна. Име и слика чувају се само на овом уређају и приказују се на табели најбољих резултата.</p>
+        <p class="hint">Слика није обавезна. Име и слика чувају се само на овом уређају и приказују се на табели најбољих резултата.
+          Кад играш ⚔️ двобој, противник види твоје име, али не и слику.</p>
       </div>
       <div class="menu">
         <button class="btn btn-primary" data-action="save-profile">💾 Сачувај</button>
       </div>
+    </section>
+
+    <!-- Двобој -->
+    <section id="screen-duel" class="screen" aria-labelledby="duel-title">
+      <div class="page-head">
+        <button class="btn-icon" data-action="home" title="Почетна" aria-label="Почетна">←</button>
+        <h2 id="duel-title">⚔️ Двобој</h2>
+      </div>
+      <p class="hint">Изазови друга или другарицу: обоје решавате исти тест, свако кад стигне.
+        Свако има један покушај и 15 минута, а кад обоје завршите, видите ко има бољи резултат.</p>
+      <div id="duel-invite" class="card duel-invite" hidden></div>
+      <p id="duel-msg" class="duel-msg" role="status" hidden></p>
+      <div class="card duel-new">
+        <div id="duel-player" class="duel-player"></div>
+        <h3>Нови двобој</h3>
+        <p class="hint">Изабери игру, па пошаљи код ономе кога изазиваш.</p>
+        <div class="duel-modes">
+          <button class="btn btn-primary" data-action="duel-main">👑 Немањићи</button>
+          <button class="btn btn-bonus" data-action="duel-bonus">⭐ Средњи век</button>
+        </div>
+        <h3><label for="duel-code">Имаш код двобоја?</label></h3>
+        <div class="duel-code-row">
+          <input id="duel-code" class="text-input" type="text" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="нпр. 482 913">
+          <button class="btn btn-secondary" data-action="duel-open">Отвори</button>
+        </div>
+      </div>
+      <h3 class="board-title">Моји двобоји</h3>
+      <div id="duel-list"></div>
+      <p class="hint">За двобој се на сервер шаљу само име и резултат, без слике. Двобој се брише после 30 дана.</p>
     </section>
 
     <!-- Извори -->
@@ -214,6 +253,7 @@
   <script src="js/vremeplov.js"></script>
   <script src="js/tasks.js"></script>
   <script src="js/scores.js"></script>
+  <script src="js/dvoboj.js"></script>
   <script src="js/quiz.js"></script>
   <script src="js/bonus.js"></script>
   <script src="js/app.js"></script>

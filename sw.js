@@ -5,8 +5,10 @@
 
 importScripts('js/data.js');
 
-const CACHE = 'nemanjici-v5';
+const CACHE = 'nemanjici-v6';
 const NETWORK_TIMEOUT_MS = 4000;
+// Двобој увек пита сервер, а не сачувану копију.
+const API = new URL('api/', self.location).pathname;
 
 // Слике се читају из IMAGE_CREDITS, а карте из MAPS, па нова слика или карта не мора посебно да се дописује овде.
 const APP_FILES = [
@@ -18,6 +20,7 @@ const APP_FILES = [
   'js/vremeplov.js',
   'js/tasks.js',
   'js/scores.js',
+  'js/dvoboj.js',
   'js/quiz.js',
   'js/bonus.js',
   'js/app.js',
@@ -54,11 +57,14 @@ function fromCache(request) {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith(API)) return;
 
   let saved;
   const network = fetch(request).then((response) => {
-    if (response.ok) {
+    // Адресе са ?… (нпр. позив за двобој ?dvoboj=КОД) не чувају се као посебне копије;
+    // без интернета их замењује сачувана страница.
+    if (response.ok && !url.search) {
       const copy = response.clone();
       saved = caches.open(CACHE).then((cache) => cache.put(request, copy));
     }
