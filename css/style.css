@@ -120,13 +120,88 @@ h1, h2, h3 { line-height: 1.2; }
 }
 .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 1.1rem; }
 .intro p { margin: 0 0 8px; }
-.best { font-weight: 600; color: var(--red); margin: 12px 0 0 !important; }
 .offline-ready { color: var(--muted); font-size: 0.9rem; margin: 12px 0 0 !important; }
+
+/* Играч и табела најбољих */
+.avatar {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  background: var(--gold-light);
+  object-fit: cover;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.player-card {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 10px 16px;
+  background: var(--card);
+  border: 2px dashed var(--gold);
+  border-radius: var(--radius);
+}
+.player-card:hover { border-style: solid; }
+.player-card .avatar { width: 52px; height: 52px; font-size: 1.7rem; }
+.player-text { flex: 1; min-width: 0; }
+.player-text strong { display: block; color: var(--red); font-size: 1.15rem; overflow-wrap: anywhere; }
+.player-text small { display: block; color: var(--muted); font-size: 0.85rem; }
+.player-edit { font-size: 1.2rem; }
+
+.profile { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.profile-avatar .avatar { width: 128px; height: 128px; font-size: 4rem; border-width: 3px; }
+.profile-photo { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.field-label { font-weight: 700; margin-top: 4px; }
+.text-input {
+  font: inherit;
+  font-size: 1.2rem;
+  width: 100%;
+  max-width: 320px;
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  text-align: center;
+}
+.text-input:focus { outline: none; border-color: var(--gold); }
+
+.board-title { margin: 0 0 12px; color: var(--red); }
+.board { list-style: none; margin: 0; padding: 0; }
+.board li {
+  display: grid;
+  grid-template-columns: 2em 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 12px;
+}
+.board li:nth-child(odd) { background: #f7efdc; }
+.board li.me { background: var(--gold-light); box-shadow: inset 0 0 0 2px var(--gold); }
+.board .rank { font-weight: 800; text-align: center; }
+.board .who { font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; }
+.board .who small { display: block; color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+.board .pts { font-weight: 800; color: var(--red); font-variant-numeric: tabular-nums; }
+.board .time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Питање */
 .quiz-top { display: flex; align-items: center; gap: 12px; }
 .progress-wrap { flex: 1; }
 .progress-text { display: flex; justify-content: space-between; font-weight: 600; color: var(--muted); font-size: 0.95rem; }
+.timer { font-variant-numeric: tabular-nums; }
+.timer.low { color: var(--bad); animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { 50% { opacity: 0.45; } }
 .progress { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 4px; }
 .progress-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--red)); transition: width 0.3s ease; }
 
@@ -482,6 +557,7 @@ button.mark:disabled { cursor: default; }
 .score-big { font-size: 3rem; font-weight: 800; margin: 0; color: var(--ink); }
 .score-unit { display: block; font-size: 1.1rem; font-weight: 700; color: var(--muted); }
 .end-message { font-size: 1.2rem; margin: 8px 0 0; }
+.end-time { font-weight: 600; color: var(--muted); margin: 4px 0 0; }
 .record { font-weight: 700; color: var(--gold); margin: 8px 0 0; }
 
 .review h3 { color: var(--red); }
@@ -658,6 +734,8 @@ button.mark:disabled { cursor: default; }
   .info-card { flex-direction: column; }
   .info-card > img, .info-card.wide > img { width: 100%; height: 220px; }
   .menu .btn { width: 100%; min-width: 0; }
+  .board li { grid-template-columns: 1.6em 32px minmax(0, 1fr) auto auto; gap: 6px; padding: 6px; font-size: 0.95rem; }
+  .board .avatar { width: 32px; height: 32px; font-size: 1.05rem; }
   .explain-img { width: 72px; height: 72px; }
   .tree ul { padding-left: 15px; }
   .tree ul ul li::before { left: -10px; border-left-width: 2px; }
