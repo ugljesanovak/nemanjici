@@ -131,8 +131,8 @@ function checkQuestion(q, labels) {
   assert.equal(Tasks.grade(q, kind === 'multi' || kind === 'grid' || kind === 'slots' ? [] : '').points, 0, id);
 }
 
-// Да ли рунда испуњава план: свака ставка плана добија по једно питање из своје категорије.
-function matchesPlan(round, plan) {
+// Свака обавезна ставка добија посебно питање, поред оних која допуњују рунду до 30 поена.
+function coversPlan(round, plan) {
   const items = plan.map((x) => [].concat(x));
   const used = new Array(round.length).fill(false);
   const assign = (i) => {
@@ -146,7 +146,7 @@ function matchesPlan(round, plan) {
     }
     return false;
   };
-  return round.length === items.length && assign(0);
+  return assign(0);
 }
 
 // Чињенице које једно питање проверава (asks), а друго их приказује (shows) или такође проверава.
@@ -161,4 +161,4 @@ function factConflicts(round) {
   return conflicts;
 }
 
-module.exports = { useSeededRandom, checkQuestion, perfectResponse, matchesPlan, factConflicts };
+module.exports = { useSeededRandom, checkQuestion, perfectResponse, coversPlan, factConflicts };

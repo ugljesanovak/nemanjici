@@ -6,7 +6,7 @@ const Quiz = require('../js/quiz.js');
 const Tasks = require('../js/tasks.js');
 const Vremeplov = require('../js/vremeplov.js');
 const { PERSONS: P, MONASTERIES: M, RULER_ORDER, IMAGE_CREDITS } = require('../js/data.js');
-const { useSeededRandom, checkQuestion, matchesPlan, factConflicts } = require('./check.js');
+const { useSeededRandom, checkQuestion, coversPlan, factConflicts } = require('./check.js');
 
 const check = (q) => checkQuestion(q, Quiz.CATEGORY_LABELS);
 const person = new Map(Object.entries(P).map(([id, p]) => [p.name, id]));
@@ -22,34 +22,36 @@ const TITLES = ['велики жупан', 'краљ', 'цар'];
 const highestTitle = (id) => TITLES.filter((t) => held(id, t)).pop();
 const increasing = (list) => list.every((x, i) => i === 0 || x > list[i - 1]);
 
-test('1000 games follow the plan: 5 choice questions, 3 competition tasks and 2 typed answers', (t) => {
+test('1000 games cover the plan with varying lengths and exactly 30 available points', (t) => {
   useSeededRandom(t, 20261129);
   const orders = new Set();
   const answerPositions = new Set();
   const categories = new Set();
+  const lengths = new Set();
   for (let round = 0; round < 1000; round++) {
     const game = Quiz.generateGame();
     const where = `round ${round}: ${game.map((q) => q.id).join(', ')}`;
-    assert.equal(new Set(game.map((q) => q.id)).size, 10, where);
-    assert.ok(matchesPlan(game, Quiz.GAME_PLAN), where);
-    const kinds = { choice: 0, input: 0, task: 0 };
+    lengths.add(game.length);
+    assert.equal(new Set(game.map((q) => q.id)).size, game.length, where);
+    assert.equal(game.reduce((sum, q) => sum + Tasks.maxPoints(q), 0), 30, where);
+    assert.ok(coversPlan(game, Quiz.GAME_PLAN), where);
+    assert.equal(game.filter((q) => q.kind === 'input').length, 2, where);
     for (const q of game) {
       check(q);
       categories.add(q.category);
       const kind = Tasks.kindOf(q);
-      kinds[kind in kinds ? kind : 'task']++;
       if (kind === 'choice') answerPositions.add(q.options.indexOf(q.answer));
       if (q.category.startsWith('slika-')) assert.ok(q.image, q.id);
       if (kind === 'input') {
         for (const other of game) assert.ok(!Tasks.reveals(other, q), `${other.id} shows the answer of ${q.id}`);
       }
     }
-    assert.deepEqual(kinds, { choice: 5, input: 2, task: 3 }, where);
     assert.deepEqual(factConflicts(game), [], where);
     orders.add(game.map((q) => q.id).join(','));
   }
   assert.deepEqual([...categories].sort(), [...new Set(Quiz.GAME_PLAN.flat())].sort());
   assert.ok(orders.size > 900, 'games must vary');
+  assert.ok(lengths.size > 1, 'question counts must vary');
   assert.equal(answerPositions.size, 4, 'the answer must not stay in one position');
 });
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Немањићи – квиз</title>
-  <meta name="description" content="Квиз за децу о владарима из династије Немањића: титуле, рођење, очеви, задужбине и родбина.">
+  <meta name="description" content="Квиз о Немањићима и средњем веку. Истражи породично стабло династије, препознај њене задужбине и откриј шта се у то доба догађало у свету.">
   <meta name="theme-color" content="#7a1c1c">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -20,22 +20,25 @@
       <div class="hero">
         <div class="crown" aria-hidden="true">👑</div>
         <h1 id="home-title">Немањићи</h1>
-        <p class="subtitle">Квиз о српским владарима и њиховим задужбинама</p>
+        <p class="subtitle">Квиз о Немањићима и средњем веку</p>
       </div>
+      <button id="player-card" class="player-card" type="button" data-action="profile"></button>
       <div class="card intro">
-        <p>У свакој игри добијаш <strong>10 питања</strong> о владарима из династије Немањића:
-          када су владали, када су рођени, ко су им били очеви, које су задужбине подигли и како су били у сродству.
-          Неке ћеш морати да препознаш на фрескама и фотографијама!</p>
-        <p>Има и задатака као на такмичењу: повежи појмове, попуни табелу, постави догађаје на ленту времена,
-          означи тачно или нетачно, а понекад упиши годину или век. Као на такмичењу, сваки тачан део задатка
-          доноси 1 поен: табела са шест поља вреди 6 поена, а питање са једним одговором 1 поен.</p>
-        <p>На крају игре чекају те и <strong>бонус питања о средњем веку</strong>, као на такмичењу из историје.
-          Године из <strong>🕰️ Времеплова</strong> долазе и у питањима, па их можеш прво погледати.</p>
-        <p id="best-score" class="best" hidden></p>
+        <p>Ко је наследио Стефана Немању? Чија је задужбина Грачаница?
+          Истражи породично стабло Немањића, препознај владаре на фрескама и пронађи њихове манастире на карти.</p>
+        <p>Повежи појмове, попуни табелу, постави догађаје на ленту времена,
+          означи тачно или нетачно, а понекад упиши годину или век. Сваки тачан део задатка
+          доноси 1 поен: табела са шест поља вреди 6 поена, а питање са једним одговором 1 поен.
+          Зато број питања може да се мења, али у свакој партији можеш да освојиш <strong>30 поена</strong>.</p>
+        <p>За игру имаш <strong>15 минута</strong>. Ако време истекне, рачунају се поени освојени до тада.
+          На табели најбољих боље је место са више поена, а кад је поена исто – брже урађена игра.</p>
+        <p>У <strong>🕰️ Времеплову</strong> погледај шта се у свету догађало док су Немањићи владали Србијом.
+          После игре чекају те и <strong>бонус питања о средњем веку</strong>.</p>
         <p id="offline-ready" class="offline-ready" hidden>✈️ Игра је сачувана на овом уређају и ради и без интернета.</p>
       </div>
       <div class="menu">
         <button class="btn btn-primary btn-big" data-action="start">▶ Почни игру</button>
+        <button class="btn btn-secondary" data-action="scores">🏆 Најбољи резултати</button>
         <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
         <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
         <button class="btn btn-link" data-action="credits">Извори и аутори слика</button>
@@ -47,7 +50,7 @@
       <div class="quiz-top">
         <button class="btn-icon" data-action="quit" title="Прекини игру" aria-label="Прекини игру">✕</button>
         <div class="progress-wrap">
-          <div class="progress-text"><span id="q-number">Питање 1/10</span><span id="q-score">⭐ 0</span></div>
+          <div class="progress-text"><span id="q-number"></span><span id="q-timer" class="timer" role="timer"></span><span id="q-score"></span></div>
           <div class="progress"><div id="q-progress" class="progress-bar"></div></div>
         </div>
       </div>
@@ -78,15 +81,16 @@
       <div class="card result-card">
         <h2 id="end-title">Крај игре!</h2>
         <div id="end-stars" class="stars" aria-hidden="true"></div>
-        <p class="score-big"><span id="end-score">0</span> / <span id="end-total">10</span>
+        <p class="score-big"><span id="end-score">0</span> / <span id="end-total">30</span>
           <span id="end-unit" class="score-unit">поена</span></p>
+        <p id="end-time" class="end-time"></p>
         <p id="end-message" class="end-message"></p>
-        <p id="end-record" class="record" hidden></p>
+        <p id="end-record" class="record"></p>
       </div>
       <div id="end-menu-main" class="menu">
         <button class="btn btn-primary btn-big" data-action="start">🔄 Играј поново</button>
         <button class="btn btn-bonus" data-action="bonus">⭐ Бонус питања: средњи век</button>
-        <p class="bonus-hint">Питања и задаци о Византији, Францима, Арабљанима, крсташима, Словенима… као на такмичењу из историје за 6. разред.</p>
+        <p class="bonus-hint">Истражи и друге теме из средњег века: Византију, сеобе Словена, крсташке ратове и живот у градовима.</p>
         <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
         <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
         <button class="btn btn-link" data-action="home">🏠 Почетна</button>
@@ -96,6 +100,10 @@
         <button class="btn btn-secondary" data-action="start">👑 Квиз о Немањићима</button>
         <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
         <button class="btn btn-link" data-action="home">🏠 Почетна</button>
+      </div>
+      <div class="card">
+        <h3 id="end-board-title" class="board-title"></h3>
+        <div id="end-board"></div>
       </div>
       <div id="end-review" class="review" hidden>
         <h3>Хајде да поновимо оно што није било тачно</h3>
@@ -131,13 +139,53 @@
         <button class="btn-icon" data-action="home" title="Почетна" aria-label="Почетна">←</button>
         <h2 id="vremeplov-title">Времеплов</h2>
       </div>
-      <p class="hint">Упоредни времеплов за 6. разред: шта се догађало у свету и код нас од 4. до 15. века.
+      <p class="hint">Прати догађаје од 4. до 15. века и упореди владавину Немањића са оним што се тада дешавало у свету.
         Златном бојом су означени владари и периоди, а црвеном догађаји из времена Немањића.
         Ове године долазе и у питањима!</p>
       <nav id="timeline-jump" class="chips timeline-jump" aria-label="Векови"></nav>
       <div id="timeline"></div>
       <div class="menu">
         <button class="btn btn-primary" data-action="start">▶ Почни игру</button>
+      </div>
+    </section>
+
+    <!-- Најбољи резултати -->
+    <section id="screen-scores" class="screen" aria-labelledby="scores-title">
+      <div class="page-head">
+        <button class="btn-icon" data-action="home" title="Почетна" aria-label="Почетна">←</button>
+        <h2 id="scores-title">Најбољи резултати</h2>
+      </div>
+      <nav class="tabs" aria-label="Игре">
+        <button class="tab active" data-board="main">👑 Немањићи</button>
+        <button class="tab" data-board="bonus">⭐ Средњи век</button>
+      </nav>
+      <p class="hint">Боље је место са више поена, а кад је поена исто – брже урађена игра.
+        Резултати се чувају само на овом уређају.</p>
+      <div class="card"><div id="scores-board"></div></div>
+      <div class="menu">
+        <button class="btn btn-primary" data-action="start">▶ Почни игру</button>
+      </div>
+    </section>
+
+    <!-- Име и слика играча -->
+    <section id="screen-profile" class="screen" aria-labelledby="profile-title">
+      <div class="page-head">
+        <button class="btn-icon" data-action="home" title="Почетна" aria-label="Почетна">←</button>
+        <h2 id="profile-title">Твоје име и слика</h2>
+      </div>
+      <div class="card profile">
+        <div id="profile-avatar" class="profile-avatar"></div>
+        <div class="profile-photo">
+          <button class="btn btn-secondary" type="button" data-action="pick-photo">📷 Изабери слику</button>
+          <button id="profile-remove" class="btn btn-link" type="button" data-action="remove-photo" hidden>Уклони слику</button>
+          <input id="profile-file" type="file" accept="image/*" hidden>
+        </div>
+        <label for="profile-name" class="field-label">Име или надимак</label>
+        <input id="profile-name" class="text-input" type="text" maxlength="20" autocomplete="nickname" placeholder="нпр. Марко или Витез">
+        <p class="hint">Слика није обавезна. Име и слика чувају се само на овом уређају и приказују се на табели најбољих резултата.</p>
+      </div>
+      <div class="menu">
+        <button class="btn btn-primary" data-action="save-profile">💾 Сачувај</button>
       </div>
     </section>
 
@@ -165,6 +213,7 @@
   <script src="js/data.js"></script>
   <script src="js/vremeplov.js"></script>
   <script src="js/tasks.js"></script>
+  <script src="js/scores.js"></script>
   <script src="js/quiz.js"></script>
   <script src="js/bonus.js"></script>
   <script src="js/app.js"></script>

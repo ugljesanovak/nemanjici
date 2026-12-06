@@ -1,5 +1,5 @@
 // Заједнички део за све врсте задатака: прављење задатака, оцењивање одговора
-// и слагање рунде од 10 питања. Користе га квиз о Немањићима и бонус питања.
+// и слагање рунде од 30 поена. Користе га квиз о Немањићима и бонус питања.
 //
 // Врсте задатака (поље `kind`; ако га нема, задатак је `choice`):
 //   choice – бира се један од 4 понуђена одговора: { answer, options }
@@ -278,17 +278,22 @@
 
   // ---------- Слагање рунде ----------
 
-  // План је низ ставки; ставка је категорија или низ категорија од којих се бира једна.
+  const ROUND_POINTS = 30;
+
+  // План задаје обавезне ставке; пре уписивања рунда се допуњава до задатог броја поена.
+  // Ставка је категорија или низ категорија од којих се бира једна.
   // Питања са уписивањем бирају се последња и никад тако да им друго питање из рунде
   // открива одговор. Питање има тему `subject` или, ако говори о више ствари, низ `subjects`.
   // Питање може да наведе и чињенице (нпр. 'ktitor:studenica'): `asks` – шта се њиме проверава,
   // `shows` – шта се види у његовом тексту. Рунда избегава питање чији одговор види у другом.
-  // options: { uniqueSubjects, typeOf, label }
+  // options: { points, uniqueSubjects, typeOf, label }
+  //   points – укупан број поена (подразумевано ROUND_POINTS);
   //   uniqueSubjects – свако питање мора бити о другој теми (иначе се то само претпоставља);
   //   typeOf – по чему се препознају исте врсте питања, да се не понављају;
   //   label – назив категорије за поруку о грешци.
   function pickRound(plan, questions, options) {
     const opts = options || {};
+    const points = opts.points ?? ROUND_POINTS;
     const byCat = {};
     questions.forEach((q) => (byCat[q.category] = byCat[q.category] || []).push(q));
     const slots = plan.map((s) => [].concat(s));
@@ -299,18 +304,20 @@
     });
     const typed = (s) => s.every((cat) => (byCat[cat] || []).every((q) => kindOf(q) === 'input'));
     // Задаци о више тема бирају се први, да би остала питања лакше заобишла њихове теме.
-    const broad = (s) => !typed(s) && s.some((cat) => (byCat[cat] || []).some((q) => subjectsOf(q).length > 1));
-    const groups = [slots.filter(broad), slots.filter((s) => !broad(s) && !typed(s)), slots.filter(typed)];
-    const ordered = [].concat(...groups);
+    const broad = (s) => s.some((cat) => (byCat[cat] || []).some((q) => subjectsOf(q).length > 1));
+    const regular = slots.filter((s) => !typed(s));
+    const ordered = regular.filter(broad).concat(regular.filter((s) => !broad(s)));
+    const inputs = slots.filter(typed);
+    const extra = [...new Set(regular.flat())];
     // Ако рунда мора да споји питања која одају једно другом одговор, слаже се поново,
     // а ако ниједан покушај не успе без тога, узима се најбољи.
     let best = null;
     for (let attempt = 0; attempt < 50; attempt++) {
-      const result = tryRound(ordered, byCat, opts);
+      const result = tryRound(ordered, inputs, extra, byCat, points, opts);
       if (result && (!best || result.cost < best.cost)) best = result;
       if (best && !best.strong) break;
     }
-    if (!best) throw new Error('Није успело слагање рунде без понављања тема.');
+    if (!best) throw new Error(`Није успело слагање рунде од ${points} ${pointsWord(points)} по плану.`);
     return shuffle(best.round);
   }
 
@@ -318,7 +325,7 @@
   const asksOf = (q) => q.asks || [];
   const showsOf = (q) => q.shows || [];
 
-  function tryRound(slots, byCat, opts) {
+  function tryRound(slots, inputs, extra, byCat, points, opts) {
     const round = [];
     const ids = new Set();
     const subjects = new Set();
@@ -327,6 +334,7 @@
     const types = new Set();
     let total = 0;
     let strong = 0;
+    let remaining = points;
     const cost = (q) => {
       const repeated = subjectsOf(q).filter((s) => subjects.has(s)).length;
       if (ids.has(q.id) || (opts.uniqueSubjects && repeated)) return Infinity;
@@ -344,13 +352,14 @@
       if (opts.typeOf && types.has(opts.typeOf(q))) total += 1;
       return total;
     };
-    for (const slot of slots) {
+    function take(slot, budget) {
       // Категорија се бира насумично; друга се проба само ако у изабраној свако питање
       // проверава исто што и неко из рунде или му одаје одговор, и тада се узима најбоље.
       let best = null;
       let bestCost = Infinity;
       for (const cat of shuffle(slot)) {
         for (const q of shuffle(byCat[cat] || [])) {
+          if (maxPoints(q) > budget) continue;
           const c = cost(q);
           if (c < bestCost) {
             best = q;
@@ -360,8 +369,9 @@
         }
         if (bestCost < 100) break;
       }
-      if (!best) return null;
+      if (!best) return false;
       total += bestCost;
+      remaining -= maxPoints(best);
       if (bestCost >= 1000) strong++;
       round.push(best);
       ids.add(best.id);
@@ -369,6 +379,18 @@
       asksOf(best).forEach((f) => asked.add(f));
       showsOf(best).forEach((f) => shown.add(f));
       if (opts.typeOf) types.add(opts.typeOf(best));
+      return true;
+    }
+
+    // Свако уписивање носи један поен; чувамо те поене док бирамо остале задатке.
+    for (const slot of slots) {
+      if (!take(slot, remaining - inputs.length)) return null;
+    }
+    while (remaining > inputs.length) {
+      if (!take(extra, remaining - inputs.length)) return null;
+    }
+    for (const slot of inputs) {
+      if (!take(slot, remaining)) return null;
     }
     return { round, cost: total, strong };
   }
@@ -376,7 +398,7 @@
   const api = {
     shuffle, kindOf, TASK_LABELS, makeMulti, makeGrid, makeSlots, makeTable, showOnePerRow, makeInput,
     mapHeight, mapPoint, mapMarks, makeMap, makeMapChoice, mapGap, MAP_MIN_GAP, MARK_LETTERS,
-    normalizeAnswer, grade, maxPoints, pointsWord, visibleText, numericAnswer, reveals, pickRound
+    normalizeAnswer, grade, maxPoints, pointsWord, visibleText, numericAnswer, reveals, ROUND_POINTS, pickRound
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Tasks = api;

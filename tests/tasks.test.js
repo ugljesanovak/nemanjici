@@ -98,9 +98,10 @@ test('a round never shows the answer of a typed question and avoids showing a ch
   const shows = choice('shows', { category: 'c', shows: ['ktitor:studenica'] });
   const other = choice('other', { category: 'c' });
   for (let i = 0; i < 50; i++) {
-    const round = Tasks.pickRound(['a', 'b', 'c', 'upisi'], [leaks, safe, asks, shows, other, typed]);
+    const round = Tasks.pickRound(['a', 'b', 'c', 'upisi'], [leaks, safe, asks, shows, other, typed], { points: 4 });
     assert.deepEqual(round.map((q) => q.id).sort(), ['asks', 'other', 'safe', 'typed']);
   }
   assert.throws(() => Tasks.pickRound(['a', 'd'], [safe], { label: () => 'Ознака' }),
     /Нема довољно питања за категорију „Ознака“/);
+  assert.throws(() => Tasks.pickRound(['a'], [safe]), /од 30 поена/);
 });

@@ -10,10 +10,12 @@
   const Quiz = window.Quiz;
   const Bonus = window.Bonus;
   const Tasks = window.Tasks;
+  const Scores = window.Scores;
   const pts = (n) => `${n} ${Tasks.pointsWord(n)}`;
-  // Рекорд је „поени/највише“; стари рекорди (децимални, од 10) бришу се јер се поени сада другачије рачунају.
-  const BEST_KEYS = { main: 'nemanjici-best-points', bonus: 'nemanjici-bonus-best-points' };
-  const OLD_BEST_KEYS = ['nemanjici-best', 'nemanjici-bonus-best'];
+  const SCORE_KEYS = { main: 'nemanjici-scores', bonus: 'nemanjici-bonus-scores' };
+  const PLAYER_KEY = 'nemanjici-player';
+  // Ранији рекорди нису бележили време, па не могу да уђу у табелу и бришу се.
+  const OLD_BEST_KEYS = ['nemanjici-best', 'nemanjici-bonus-best', 'nemanjici-best-points', 'nemanjici-bonus-best-points'];
 
   const $ = (id) => document.getElementById(id);
 
@@ -70,32 +72,67 @@
     );
   }
 
-  // Рекорд: { points, max }. Партије имају различит највећи број поена, па се пореде по проценту.
-  function readBest(mode) {
+  // ---------- Чување у прегледачу ----------
+
+  function load(key) {
     try {
-      const m = /^(\d+)\/(\d+)$/.exec(localStorage.getItem(BEST_KEYS[mode]) || '');
-      return m && Number(m[2]) > 0 ? { points: Number(m[1]), max: Number(m[2]) } : null;
+      return localStorage.getItem(key);
     } catch (e) {
       return null;
     }
   }
 
-  function writeBest(mode, best) {
+  function save(key, value) {
     try {
-      localStorage.setItem(BEST_KEYS[mode], `${best.points}/${best.max}`);
+      localStorage.setItem(key, value);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  const readScores = (mode) => Scores.parseScores(load(SCORE_KEYS[mode]));
+
+  function writeScores(mode, table) {
+    const key = SCORE_KEYS[mode];
+    // Ако у прегледачу нема места за слике, табела се чува без њих.
+    if (!save(key, JSON.stringify(table))) save(key, JSON.stringify(table.map((x) => Object.assign({}, x, { avatar: null }))));
+    try {
       OLD_BEST_KEYS.forEach((k) => localStorage.removeItem(k));
     } catch (e) { /* localStorage није доступан */ }
   }
 
-  const better = (a, b) => a.points * b.max > b.points * a.max || (a.points * b.max === b.points * a.max && a.points > b.points);
-  const bestText = (b) => `${b.points} од ${pts(b.max)}`;
+  let player = Scores.parsePlayer(load(PLAYER_KEY));
+  const playerName = (name) => name || 'Играч';
+
+  function avatarNode(src) {
+    return src
+      ? el('img', { class: 'avatar', src, alt: '' })
+      : el('span', { class: 'avatar empty', 'aria-hidden': 'true' }, '👤');
+  }
+
+  // Табела најбољих резултата; `mark` је нови резултат који се истиче.
+  function scoreTable(table, mark) {
+    if (!table.length) return el('p', { class: 'hint' }, 'Још нема резултата. Одиграј игру и упиши се на табелу!');
+    return el('ol', { class: 'board' }, table.map((x, i) =>
+      el('li', { class: x === mark ? 'me' : null },
+        el('span', { class: 'rank' }, ['🥇', '🥈', '🥉'][i] || `${i + 1}.`),
+        avatarNode(x.avatar),
+        el('span', { class: 'who' }, playerName(x.name),
+          el('small', null, new Date(x.date).toLocaleDateString('sr-Cyrl'))),
+        el('span', { class: 'pts' }, `${x.points}/${x.max}`),
+        el('span', { class: 'time', title: x.timeUp ? 'Време је истекло' : null },
+          `${x.timeUp ? '⏰' : '⏱'} ${Scores.formatTime(x.ms)}`))));
+  }
 
   // ---------- Навигација ----------
 
-  const SCREENS = ['home', 'quiz', 'end', 'learn', 'vremeplov', 'credits'];
+  const SCREENS = ['home', 'quiz', 'end', 'learn', 'vremeplov', 'credits', 'scores', 'profile'];
   let current = 'home';
 
   function show(name) {
+    // Игра напуштена пре краја (дугметом „назад“ или „прекини“) се не бележи.
+    if (name !== 'quiz') stopTimer();
     SCREENS.forEach((s) => $('screen-' + s).classList.toggle('active', s === name));
     current = name;
     if (name === 'home') renderHome();
@@ -118,23 +155,24 @@
 
   window.addEventListener('popstate', (e) => {
     const s = e.state && e.state.screen;
-    show(['learn', 'vremeplov', 'credits'].includes(s) ? s : 'home');
+    show(['learn', 'vremeplov', 'credits', 'scores', 'profile'].includes(s) ? s : 'home');
   });
 
   function renderHome() {
-    const best = readBest('main');
-    const bonusBest = readBest('bonus');
-    const node = $('best-score');
-    node.hidden = best === null && bonusBest === null;
-    node.textContent = [
-      best !== null ? `🏅 Твој најбољи резултат: ${bestText(best)}` : '',
-      bonusBest !== null ? `⭐ Бонус питања: ${bestText(bonusBest)}` : ''
-    ].filter(Boolean).join(' · ');
+    $('player-card').replaceChildren(avatarNode(player.avatar),
+      el('span', { class: 'player-text' },
+        player.name ? [el('small', null, 'Играш као'), el('strong', null, player.name)]
+          : el('strong', null, 'Упиши своје име или надимак'),
+        el('small', null, player.name ? 'Додирни да промениш име или слику.' : 'Ако желиш, додај и слику.')),
+      el('span', { class: 'player-edit', 'aria-hidden': 'true' }, '✏️'));
   }
 
   // ---------- Игра ----------
 
-  const state = { mode: 'main', questions: [], index: 0, points: 0, max: 0, answered: false, review: [], view: null, map: null };
+  const state = {
+    mode: 'main', questions: [], index: 0, points: 0, answered: false, review: [], view: null, map: null,
+    started: 0, ended: 0, timeUp: false, timer: null
+  };
   const labelsFor = (mode) => (mode === 'bonus' ? Bonus : Quiz).CATEGORY_LABELS;
   const kindOf = Tasks.kindOf;
 
@@ -149,13 +187,53 @@
     state.mode = mode;
     state.index = 0;
     state.points = 0;
-    state.max = 0;
     state.review = [];
+    state.ended = 0;
+    state.timeUp = false;
     state.questions.forEach((q) => {
       [q.image, q.explainImage].filter(Boolean).forEach((k) => { new Image().src = imgSrc(k); });
     });
     go('quiz');
     renderQuestion();
+    startTimer();
+  }
+
+  // ---------- Време ----------
+
+  // Време се рачуна од почетка игре, па је тачно и кад прегледач успори тајмер у позадини.
+  const elapsed = () => Math.min(Scores.TIME_LIMIT_MS, (state.ended || Date.now()) - state.started);
+  const timeLeft = () => Scores.TIME_LIMIT_MS - elapsed();
+
+  function startTimer() {
+    stopTimer();
+    state.started = Date.now();
+    state.timer = setInterval(tick, 250);
+    renderTimer();
+  }
+
+  function stopTimer() {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
+
+  function renderTimer() {
+    const left = timeLeft();
+    const node = $('q-timer');
+    node.textContent = `⏱ ${Scores.formatTime(left, true)}`;
+    node.classList.toggle('low', left <= 60 * 1000);
+  }
+
+  function tick() {
+    renderTimer();
+    if (timeLeft() <= 0) timeUp();
+  }
+
+  // Рачунају се поени освојени до тада; започето питање се не оцењује.
+  function timeUp() {
+    if (current !== 'quiz' || state.ended) return;
+    state.ended = state.started + Scores.TIME_LIMIT_MS;
+    state.timeUp = true;
+    endGame();
   }
 
   // Кратко упутство испод питања, према врсти задатка.
@@ -479,7 +557,7 @@
     state.view = null;
 
     $('q-number').textContent = `${state.mode === 'bonus' ? '⭐ Бонус' : 'Питање'} ${state.index + 1}/${total}`;
-    $('q-score').textContent = `⭐ ${state.points}`;
+    $('q-score').textContent = `⭐ ${state.points} / ${Tasks.ROUND_POINTS}`;
     $('q-progress').style.width = `${(state.index / total) * 100}%`;
 
     const cat = labelsFor(state.mode)[q.category];
@@ -541,12 +619,18 @@
   // Оцењује одговор (сваки тачан део задатка доноси поен) и приказује објашњење.
   function submit(response) {
     if (state.answered) return;
+    if (timeLeft() <= 0) return timeUp();
     state.answered = true;
     const q = state.questions[state.index];
     const result = Tasks.grade(q, response);
     state.points += result.points;
-    state.max += result.max;
     if (result.points < result.max) state.review.push({ q, result });
+    // Време стаје чим се одговори на последње питање.
+    if (state.index + 1 === state.questions.length) {
+      state.ended = Date.now();
+      stopTimer();
+      renderTimer();
+    }
     state.view.reveal(result, response);
     if (state.map && kindOf(q) === 'choice') {
       state.map.marks.forEach((m, i) => {
@@ -569,7 +653,7 @@
     if (showEx) exImg.src = imgSrc(q.explainImage);
     if (q.image) $('q-credit').replaceChildren(credit(q.image, true) || '');
 
-    $('q-score').textContent = `⭐ ${state.points}`;
+    $('q-score').textContent = `⭐ ${state.points} / ${Tasks.ROUND_POINTS}`;
     $('q-progress').style.width = `${((state.index + 1) / state.questions.length) * 100}%`;
 
     const fb = $('q-feedback');
@@ -631,33 +715,40 @@
   }
 
   function endGame() {
-    const result = { points: state.points, max: state.max };
-    const pct = result.max ? result.points / result.max : 0;
+    stopTimer();
+    if (!state.ended) state.ended = Date.now();
+    // Највећи број поена је збир свих питања у партији (30), и кад време истекне пре краја.
+    const max = state.questions.reduce((sum, q) => sum + Tasks.maxPoints(q), 0);
+    const entry = {
+      name: player.name, avatar: player.avatar, points: state.points, max, ms: elapsed(), date: Date.now(), timeUp: state.timeUp
+    };
+    const pct = max ? entry.points / max : 0;
     const bonus = state.mode === 'bonus';
     go('end');
 
-    $('end-title').textContent = bonus ? 'Крај бонус рунде!' : 'Крај игре!';
+    $('end-title').textContent = state.timeUp ? '⏰ Време је истекло!' : bonus ? 'Крај бонус рунде!' : 'Крај игре!';
     $('end-menu-main').hidden = bonus;
     $('end-menu-bonus').hidden = !bonus;
-    $('end-score').textContent = result.points;
-    $('end-total').textContent = result.max;
-    $('end-unit').textContent = Tasks.pointsWord(result.max);
+    $('end-score').textContent = entry.points;
+    $('end-total').textContent = max;
+    $('end-unit').textContent = Tasks.pointsWord(max);
+    const answered = state.index + (state.answered ? 1 : 0);
+    $('end-time').textContent = state.timeUp
+      ? `Одговорено је на ${answered} од ${state.questions.length} питања. Рачунају се поени освојени до тада.`
+      : `⏱ Време: ${Scores.formatTime(entry.ms)}`;
     $('end-message').textContent = (bonus ? bonusEndMessage : endMessage)(pct);
 
     const filled = Math.floor(pct * 5 + 1e-9);
     $('end-stars').replaceChildren(...Array.from({ length: 5 }, (_, i) =>
       el('span', { class: i < filled ? '' : 'off', style: `animation-delay:${i * 0.12}s` }, '⭐')));
 
-    const best = readBest(state.mode);
-    const record = $('end-record');
-    record.hidden = false;
-    if (best === null || better(result, best)) {
-      writeBest(state.mode, result);
-      record.textContent = best === null ? '' : '🌟 Нови рекорд!';
-      record.hidden = best === null;
-    } else {
-      record.textContent = `Твој најбољи резултат${bonus ? ' у бонус питањима' : ''}: ${bestText(best)}`;
-    }
+    const { table, rank } = Scores.addScore(readScores(state.mode), entry);
+    writeScores(state.mode, table);
+    $('end-record').textContent = rank === 1 ? '🥇 Прво место на табели најбољих!'
+      : rank ? `🏅 Твој резултат је на табели најбољих: ${rank}. место!`
+        : `Овај резултат није међу ${Scores.TOP} најбољих. Покушај поново!`;
+    $('end-board-title').textContent = `🏆 Најбољи резултати – ${bonus ? 'средњи век' : 'Немањићи'}`;
+    $('end-board').replaceChildren(scoreTable(table, entry));
 
     const review = $('end-review');
     review.hidden = state.review.length === 0;
@@ -756,7 +847,7 @@
   }
 
   function selectTab(name) {
-    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('[data-tab]').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + name));
   }
 
@@ -823,6 +914,86 @@
     go('credits');
   }
 
+  // ---------- Најбољи резултати ----------
+
+  let board = 'main';
+
+  function renderBoard() {
+    document.querySelectorAll('[data-board]').forEach((b) => b.classList.toggle('active', b.dataset.board === board));
+    $('scores-board').replaceChildren(scoreTable(readScores(board)));
+  }
+
+  function openScores() {
+    renderBoard();
+    go('scores');
+  }
+
+  // ---------- Име и слика играча ----------
+
+  let draftAvatar = null;
+
+  function renderDraft() {
+    $('profile-avatar').replaceChildren(avatarNode(draftAvatar));
+    $('profile-remove').hidden = !draftAvatar;
+  }
+
+  function openProfile() {
+    draftAvatar = player.avatar;
+    $('profile-name').value = player.name;
+    renderDraft();
+    go('profile');
+  }
+
+  // Слика се исече у квадрат и умањи, да у прегледачу заузме само неколико килобајта.
+  function readAvatar(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const size = Scores.AVATAR_SIZE;
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Слика не може да се учита.'));
+      };
+      img.src = url;
+    });
+  }
+
+  $('profile-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    readAvatar(file)
+      .then((src) => {
+        draftAvatar = src;
+        renderDraft();
+      })
+      .catch(() => window.alert('Ова слика не може да се отвори. Изабери другу слику.'));
+  });
+
+  $('profile-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveProfile();
+  });
+
+  function saveProfile() {
+    player = { name: Scores.cleanName($('profile-name').value), avatar: draftAvatar };
+    if (!save(PLAYER_KEY, JSON.stringify(player))) {
+      window.alert('Име и слика не могу да се сачувају на овом уређају, па важе само док је игра отворена.');
+    }
+    go('home');
+  }
+
   // ---------- Догађаји ----------
 
   const ACTIONS = {
@@ -831,6 +1002,14 @@
     learn: openLearn,
     timeline: openTimeline,
     credits: openCredits,
+    scores: openScores,
+    profile: openProfile,
+    'pick-photo': () => $('profile-file').click(),
+    'remove-photo': () => {
+      draftAvatar = null;
+      renderDraft();
+    },
+    'save-profile': saveProfile,
     home: () => go('home'),
     quit: quitGame,
     next: nextQuestion,
@@ -842,6 +1021,11 @@
     if (btn && ACTIONS[btn.dataset.action]) ACTIONS[btn.dataset.action]();
     const tab = e.target.closest('[data-tab]');
     if (tab) selectTab(tab.dataset.tab);
+    const boardTab = e.target.closest('[data-board]');
+    if (boardTab) {
+      board = boardTab.dataset.board;
+      renderBoard();
+    }
   });
 
   history.replaceState({ screen: 'home' }, '');

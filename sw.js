@@ -5,7 +5,7 @@
 
 importScripts('js/data.js');
 
-const CACHE = 'nemanjici-v4';
+const CACHE = 'nemanjici-v5';
 const NETWORK_TIMEOUT_MS = 4000;
 
 // Слике се читају из IMAGE_CREDITS, а карте из MAPS, па нова слика или карта не мора посебно да се дописује овде.
@@ -17,6 +17,7 @@ const APP_FILES = [
   'js/data.js',
   'js/vremeplov.js',
   'js/tasks.js',
+  'js/scores.js',
   'js/quiz.js',
   'js/bonus.js',
   'js/app.js',

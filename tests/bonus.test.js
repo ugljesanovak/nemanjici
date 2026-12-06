@@ -5,37 +5,39 @@ const test = require('node:test');
 const Bonus = require('../js/bonus.js');
 const Tasks = require('../js/tasks.js');
 const { IMAGE_CREDITS } = require('../js/data.js');
-const { useSeededRandom, checkQuestion, matchesPlan } = require('./check.js');
+const { useSeededRandom, checkQuestion, coversPlan } = require('./check.js');
 
 const check = (q) => checkQuestion(q, Bonus.CATEGORY_LABELS);
 
-test('1000 bonus rounds follow the plan: 3 choice questions, 5 competition tasks and 2 typed answers', (t) => {
+test('1000 bonus rounds cover the plan with varying lengths and exactly 30 available points', (t) => {
   useSeededRandom(t, 20260315);
   const orders = new Set();
   const answerPositions = new Set();
   const categories = new Set();
+  const lengths = new Set();
   for (let round = 0; round < 1000; round++) {
     const game = Bonus.generateBonusRound();
     const where = `round ${round}: ${game.map((q) => q.id).join(', ')}`;
-    assert.equal(new Set(game.map((q) => q.id)).size, 10, where);
-    assert.equal(new Set(game.map((q) => q.subject)).size, 10, where);
-    assert.ok(matchesPlan(game, Bonus.BONUS_PLAN), where);
-    const kinds = { choice: 0, input: 0, task: 0 };
+    lengths.add(game.length);
+    assert.equal(new Set(game.map((q) => q.id)).size, game.length, where);
+    assert.equal(new Set(game.map((q) => q.subject)).size, game.length, where);
+    assert.equal(game.reduce((sum, q) => sum + Tasks.maxPoints(q), 0), 30, where);
+    assert.ok(coversPlan(game, Bonus.BONUS_PLAN), where);
+    assert.equal(game.filter((q) => q.kind === 'input').length, 2, where);
     for (const q of game) {
       check(q);
       categories.add(q.category);
       const kind = Tasks.kindOf(q);
-      kinds[kind in kinds ? kind : 'task']++;
       if (kind === 'choice') answerPositions.add(q.options.indexOf(q.answer));
       if (kind === 'input') {
         for (const other of game) assert.ok(!Tasks.reveals(other, q), `${other.id} shows the answer of ${q.id}`);
       }
     }
-    assert.deepEqual(kinds, { choice: 3, input: 2, task: 5 }, where);
     orders.add(game.map((q) => q.id).join(','));
   }
   assert.deepEqual([...categories].sort(), [...new Set(Bonus.BONUS_PLAN.flat())].sort());
   assert.ok(orders.size > 900, 'rounds must vary');
+  assert.ok(lengths.size > 1, 'question counts must vary');
   assert.equal(answerPositions.size, 4, 'the answer must not stay in one position');
 });
 
