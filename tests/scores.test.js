@@ -45,6 +45,30 @@ test('the countdown starts at 15:00 and shows 0:00 only when time is up', () => 
   assert.equal(Scores.formatTime(9 * 60000 + 7000), '9:07');
 });
 
+test('contest results rank by the share of points, keep times over 15 minutes and show hours', () => {
+  const share = (points, max, ms, date) => score(points, ms, date, { max });
+  const lower = share(33, 43, 600000, 1);
+  const higher = share(30, 38, 700000, 2);
+  const higherFaster = share(30, 38, 650000, 3);
+  const long = share(20, 43, 2 * 3600000 + 5000, 4);
+  let table = [];
+  for (const entry of [lower, higher, higherFaster]) table = Scores.addScore(table, entry, Scores.compareShare).table;
+  assert.deepEqual(table, [higherFaster, higher, lower]);
+
+  const json = JSON.stringify([lower, long, higher]);
+  assert.deepEqual(Scores.parseScores(json), [lower, higher]);
+  const contest = Scores.parseScores(json, (x) => ({ place: x.date === 4 ? 0 : 3 }), { limit: Infinity, compare: Scores.compareShare });
+  assert.deepEqual(contest, [
+    Object.assign({}, higher, { place: 3 }),
+    Object.assign({}, lower, { place: 3 }),
+    Object.assign({}, long, { place: 0 })
+  ]);
+
+  assert.equal(Scores.formatTime(3600000 - 1), '59:59');
+  assert.equal(Scores.formatTime(3600000), '1:00:00');
+  assert.equal(Scores.formatTime(long.ms), '2:00:05');
+});
+
 test('a saved table keeps only valid results and safe pictures', () => {
   const good = score(12, 120000, 3, { name: '  Витез   Лаза ', avatar: AVATAR, timeUp: true });
   const json = JSON.stringify([

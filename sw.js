@@ -5,7 +5,7 @@
 
 importScripts('js/data.js');
 
-const CACHE = 'nemanjici-v6';
+const CACHE = 'nemanjici-v7';
 const NETWORK_TIMEOUT_MS = 4000;
 // Двобој увек пита сервер, а не сачувану копију.
 const API = new URL('api/', self.location).pathname;
@@ -23,6 +23,8 @@ const APP_FILES = [
   'js/dvoboj.js',
   'js/quiz.js',
   'js/bonus.js',
+  'js/takmicenje-zadaci.js',
+  'js/takmicenje.js',
   'js/app.js',
   'icons/icon.svg',
   'icons/icon-192.png',

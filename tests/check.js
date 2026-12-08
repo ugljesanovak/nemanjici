@@ -1,4 +1,5 @@
-// Заједничке провере питања свих врста за тестове обе игре („Немањићи“ и „Средњи век“).
+// Заједничке провере питања свих врста за тестове обе игре („Немањићи“ и „Средњи век“);
+// провера слова на карти служи и за задатке „Такмичења“.
 const assert = require('node:assert/strict');
 const Tasks = require('../js/tasks.js');
 const { MAPS } = require('../js/data.js');
@@ -31,11 +32,9 @@ function perfectResponse(q) {
 }
 
 // Карта: позната карта, слова редом (А, Б, В…), сва унутар карте и довољно размакнута.
-function checkMap(q, kind) {
-  const id = q.id;
-  const map = MAPS[q.map.id];
-  assert.ok(map, `${id}: непозната карта ${q.map.id}`);
-  const marks = q.map.marks;
+function checkMarks(id, mapId, marks) {
+  const map = MAPS[mapId];
+  assert.ok(map, `${id}: непозната карта ${mapId}`);
   assert.ok(marks.length >= 1, id);
   assert.deepEqual(marks.map((m) => m.label), Tasks.MARK_LETTERS.slice(0, marks.length), id);
   marks.forEach((m) => {
@@ -48,6 +47,12 @@ function checkMap(q, kind) {
       assert.ok(gap >= Tasks.MAP_MIN_GAP, `${id}: слова ${marks[i].label} и ${marks[j].label} су преблизу (${gap.toFixed(3)})`);
     }
   }
+}
+
+function checkMap(q, kind) {
+  const id = q.id;
+  const marks = q.map.marks;
+  checkMarks(id, q.map.id, marks);
   if (kind === 'slots') {
     assert.deepEqual(q.slots.map((s) => s.label), marks.map((m) => m.label), id);
   } else {
@@ -161,4 +166,4 @@ function factConflicts(round) {
   return conflicts;
 }
 
-module.exports = { useSeededRandom, checkQuestion, perfectResponse, coversPlan, factConflicts };
+module.exports = { useSeededRandom, checkQuestion, checkMarks, perfectResponse, coversPlan, factConflicts };

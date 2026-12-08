@@ -28,12 +28,15 @@
           У игри <strong>👑 Немањићи</strong> истражи породично стабло Немањића, препознај владаре на фрескама
           и пронађи њихове манастире на карти. У игри <strong>⭐ Средњи век</strong> упознај Византију,
           сеобе Словена, крсташке ратове и живот у градовима.</p>
-        <p>У обе игре повежи појмове, попуни табелу, постави догађаје на ленту времена,
+        <p>У играма <strong>👑 Немањићи</strong> и <strong>⭐ Средњи век</strong> повежи појмове, попуни табелу, постави догађаје на ленту времена,
           означи тачно или нетачно, а понекад упиши годину или век. Сваки тачан део задатка
           доноси 1 поен: табела са шест поља вреди 6 поена, а питање са једним одговором 1 поен.
           Зато број питања може да се мења, али у свакој партији можеш да освојиш <strong>30 поена</strong>.</p>
         <p>За игру имаш <strong>15 минута</strong>. Ако време истекне, рачунају се поени освојени до тада.
           На табели најбољих боље је место са више поена, а кад је поена исто – брже урађена игра.</p>
+        <p>У игри <strong>🏆 Такмичење</strong> решаваш тест као на општинском такмичењу из историје:
+          15 задатака са ранијих такмичења, са истим бодовањем. Одговоре уписујеш, време се мери, али није ограничено,
+          а на крају видиш поене и место (I, II или III) по кључу са такмичења.</p>
         <p>У <strong>🕰️ Времеплову</strong> погледај шта се у свету догађало док су Немањићи владали Србијом.
           Године из њега долазе у питањима обе игре.</p>
         <p>У <strong>⚔️ Двобоју</strong> изазови друга или другарицу: обоје решавате исти тест, свако кад стигне,
@@ -45,6 +48,7 @@
         <div class="games">
           <button class="btn btn-primary btn-big" data-action="start">👑 Немањићи<small>владари, стабло и задужбине</small></button>
           <button class="btn btn-bonus btn-big" data-action="bonus">⭐ Средњи век<small>Византија, Словени, крсташи и градови</small></button>
+          <button class="btn btn-contest btn-big" data-action="contest">🏆 Такмичење<small>тест као на општинском такмичењу</small></button>
         </div>
         <button class="btn btn-secondary" data-action="duel">⚔️ Двобој<span id="duel-badge" class="badge duel-badge" hidden></span></button>
         <button class="btn btn-secondary" data-action="scores">🏆 Најбољи резултати</button>
@@ -124,6 +128,97 @@
       </div>
     </section>
 
+    <!-- Такмичење: упутство -->
+    <section id="screen-tk-start" class="screen" aria-labelledby="tk-start-title">
+      <div class="page-head">
+        <button class="btn-icon" data-action="home" title="Почетна" aria-label="Почетна">←</button>
+        <h2 id="tk-start-title">🏆 Такмичење</h2>
+      </div>
+      <div class="card tk-rules">
+        <p>Реши тест као на <strong>општинском такмичењу из историје</strong> за 6. разред: 15 задатака
+          са такмичења од 2010. до 2026. године, са истим поенима и бодовањем као у кључу.</p>
+        <ul>
+          <li>Сваки тест је нови: узме се распоред поена са такмичења једне године, а на свако место дође
+            задатак са истим бројем поена са неког од такмичења. Зато важи кључ те године за I, II и III место.</li>
+          <li>Одговоре углавном <strong>уписујеш</strong>: име, појам, годину или век. Век можеш да упишеш
+            арапским или римским бројем. Мала грешка у слову се прашта, али бројеви морају да буду тачни.</li>
+          <li>Задатак можеш да <strong>прескочиш</strong> и да се вратиш на њега, или да га означиш са <strong>„Не знам“</strong>.</li>
+          <li>Време се мери, али <strong>није ограничено</strong>. Ако изађеш, тест се чува, па можеш да га наставиш касније.</li>
+          <li>Поене и место (I, II или III) видиш тек кад <strong>предаш тест</strong>.</li>
+        </ul>
+      </div>
+      <p id="tk-saved" class="card tk-saved" hidden></p>
+      <div class="menu">
+        <button id="tk-resume" class="btn btn-contest btn-big" data-action="tk-resume" hidden>▶ Настави тест</button>
+        <button id="tk-new" class="btn btn-contest btn-big" data-action="tk-new">▶ Почни тест</button>
+        <button class="btn btn-secondary" data-action="tk-scores">🏆 Најбољи резултати</button>
+      </div>
+    </section>
+
+    <!-- Такмичење: тест -->
+    <section id="screen-tk" class="screen" aria-label="Тест">
+      <div class="quiz-top">
+        <button class="btn-icon" data-action="tk-quit" title="Изађи (тест се чува)" aria-label="Изађи из теста">✕</button>
+        <div class="progress-wrap">
+          <div class="progress-text"><span id="tk-number"></span><span id="tk-timer" class="timer" role="timer"></span></div>
+        </div>
+      </div>
+      <nav id="tk-nav" class="tk-nav" aria-label="Задаци"></nav>
+      <p class="tk-nav-hint">Додирни број да пређеш на тај задатак.
+        <span class="tk-key-item"><span class="tk-key full"></span> урађен</span>
+        <span class="tk-key-item"><span class="tk-key partial"></span> делимично</span>
+        <span class="tk-key-item"><span class="tk-key skipped"></span> прескочен</span>
+        <span class="tk-key-item"><span class="tk-key unknown"></span> не знам</span></p>
+      <div class="card question-card">
+        <div class="tk-chips"><span id="tk-chip" class="chip"></span><span id="tk-source" class="tk-source"></span></div>
+        <div id="tk-images" class="tk-figures" hidden></div>
+        <div id="tk-map" class="q-map" hidden></div>
+        <h2 id="tk-text" class="q-text"></h2>
+        <p id="tk-rule" class="task-hint"></p>
+        <div id="tk-body"></div>
+        <div id="tk-unknown" class="tk-unknown" hidden>
+          <p>❓ Задатак је означен са „Не знам“.</p>
+          <button class="btn btn-secondary" data-action="tk-answer">✏️ Ипак ћу да одговорим</button>
+        </div>
+        <button id="tk-dont-know" class="btn btn-secondary tk-dont" data-action="tk-unknown">🤷 Не знам</button>
+      </div>
+      <div class="tk-moves">
+        <button id="tk-prev" class="btn btn-secondary" data-action="tk-prev">← Претходни</button>
+        <button id="tk-next" class="btn btn-primary" data-action="tk-next">Следећи →</button>
+      </div>
+      <div class="menu">
+        <button id="tk-submit" class="btn btn-contest" data-action="tk-submit">📝 Предај тест</button>
+      </div>
+    </section>
+
+    <!-- Такмичење: резултат -->
+    <section id="screen-tk-end" class="screen" aria-labelledby="tk-end-title">
+      <div class="card result-card">
+        <h2 id="tk-end-title">Тест је предат!</h2>
+        <div id="tk-medal" class="tk-medal" aria-hidden="true"></div>
+        <p class="score-big"><span id="tk-score">0</span> / <span id="tk-max">45</span>
+          <span id="tk-unit" class="score-unit">поена</span></p>
+        <p id="tk-place" class="end-message"></p>
+        <p id="tk-time" class="end-time"></p>
+        <p id="tk-stats" class="tk-stats"></p>
+        <p id="tk-key" class="tk-keyline"></p>
+        <p id="tk-record" class="record"></p>
+      </div>
+      <div class="menu">
+        <button class="btn btn-contest btn-big" data-action="tk-new">🔄 Нови тест</button>
+        <button class="btn btn-link" data-action="home">🏠 Почетна</button>
+      </div>
+      <div class="card">
+        <h3 class="board-title">🏆 Најбољи резултати – такмичење</h3>
+        <div id="tk-board"></div>
+      </div>
+      <div class="review tk-review">
+        <h3>Преглед задатака</h3>
+        <p class="hint">Отвори задатак да видиш своје и тачне одговоре.</p>
+        <ol id="tk-review-list"></ol>
+      </div>
+    </section>
+
     <!-- Упознај Немањиће -->
     <section id="screen-learn" class="screen" aria-labelledby="learn-title">
       <div class="page-head">
@@ -173,13 +268,15 @@
         <button class="tab active" data-board="main">👑 Немањићи</button>
         <button class="tab" data-board="bonus">⭐ Средњи век</button>
         <button class="tab" data-board="duel">⚔️ Двобој</button>
+        <button class="tab" data-board="takmicenje">🏆 Такмичење</button>
       </nav>
-      <p class="hint">Боље је место са више поена, а кад је поена исто – брже урађена игра.
+      <p id="scores-hint" class="hint">Боље је место са више поена, а кад је поена исто – брже урађена игра.
         Резултати се чувају само на овом уређају.</p>
       <div class="card"><div id="scores-board"></div></div>
       <div class="menu games">
         <button class="btn btn-primary" data-action="start">👑 Играј: Немањићи</button>
         <button class="btn btn-bonus" data-action="bonus">⭐ Играј: Средњи век</button>
+        <button class="btn btn-contest" data-action="contest">🏆 Такмичење</button>
       </div>
     </section>
 
@@ -263,6 +360,8 @@
   <script src="js/dvoboj.js"></script>
   <script src="js/quiz.js"></script>
   <script src="js/bonus.js"></script>
+  <script src="js/takmicenje-zadaci.js"></script>
+  <script src="js/takmicenje.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

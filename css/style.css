@@ -769,6 +769,152 @@ button.mark:disabled { cursor: default; }
 .duel-end .hint { margin: 10px 0 0; text-align: center; }
 .board .who small.rival { color: var(--ink); }
 
+/* Такмичење */
+.btn-contest {
+  background: linear-gradient(135deg, #3b5f8f, #22395c);
+  color: #fff;
+  box-shadow: 0 3px 0 #15243b;
+}
+.btn-contest:hover { background: linear-gradient(135deg, #4469a0, #284368); }
+.btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+.tk-rules p { margin: 0 0 8px; }
+.tk-rules ul { margin: 0; padding-left: 1.2em; }
+.tk-rules li { margin: 0 0 6px; }
+.tk-saved { border: 2px solid var(--gold); background: #fff8e4; text-align: center; font-weight: 600; }
+
+.tk-nav { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 5px; margin: 12px 0 0; }
+.tk-dot {
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-height: 38px;
+  padding: 0;
+  cursor: pointer;
+  color: var(--muted);
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 9px;
+}
+.tk-dot.skipped, .tk-key.skipped { border-style: dashed; border-color: var(--muted); color: var(--ink); }
+.tk-dot.partial, .tk-key.partial { background: var(--gold-light); border-color: var(--gold); color: var(--ink); }
+.tk-dot.full, .tk-key.full { background: #dde8f5; border-color: #3b5f8f; color: #22395c; }
+.tk-dot.unknown, .tk-key.unknown { background: #e9e6e0; border-color: #aaa198; color: #8a8178; }
+.tk-dot.current { border-color: var(--red); box-shadow: 0 0 0 2px var(--red); }
+.tk-nav-hint { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); }
+.tk-key-item { white-space: nowrap; }
+.tk-key {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin: 0 2px 0 6px;
+  vertical-align: -0.1em;
+  border: 2px solid;
+  border-radius: 3px;
+}
+.tk-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.tk-source { color: var(--muted); font-size: 0.85rem; }
+
+.tk-figures { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 16px 0 0; }
+.tk-figure { margin: 0; flex: 1 1 200px; max-width: 340px; text-align: center; }
+.tk-figure img {
+  max-width: 100%;
+  max-height: 40vh;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  background: #eee3cc;
+}
+.tk-figure figcaption strong { color: var(--ink); font-size: 1rem; }
+
+.tk-set { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 14px; }
+.tk-set:disabled { opacity: 0.4; }
+.tk-fields { display: grid; gap: 14px; }
+.tk-field { display: grid; gap: 4px; }
+.tk-label { font-weight: 600; }
+.tk-in {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px 12px;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+}
+textarea.tk-in { display: block; resize: vertical; line-height: 1.35; }
+.tk-in:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(122, 28, 28, 0.15); }
+.tk-in::placeholder { color: #b3a690; }
+.tk-in.small { flex: none; width: 3.2em; padding: 8px 4px; text-align: center; font-weight: 700; font-size: 1.15rem; }
+.tk-set:disabled .tk-in { background: #f3efe6; border-color: var(--line); }
+.tk-ranks { display: grid; gap: 10px; }
+.tk-rank { display: flex; align-items: center; gap: 12px; }
+.tk-letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.tk-letter { display: flex; align-items: center; gap: 8px; }
+.tk-letter .mark-badge { flex: none; width: 34px; height: 34px; font-size: 1rem; }
+.tk-legend {
+  list-style: none;
+  margin: 0;
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+  background: var(--bg);
+  border: 2px dashed var(--gold);
+  border-radius: 12px;
+}
+.tk-legend li { display: grid; grid-template-columns: 1.9em minmax(0, 1fr); }
+.tk-legend b { color: var(--red); }
+.tk-offer { background: var(--bg); border: 2px dashed var(--gold); border-radius: 12px; padding: 8px 10px 10px; }
+.tk-offer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-offer-list li { padding: 3px 10px; background: var(--gold-light); border: 1px solid var(--gold); border-radius: 999px; font-size: 0.95rem; }
+.tk-options .option { min-height: 56px; }
+.tk-options .option.on .key { background: var(--red); color: #fff; }
+.tk-table td { vertical-align: top; }
+.tk-table .tk-in { min-height: 40px; padding: 6px 8px; font-size: 0.95rem; }
+.tk-table .seg-btn { min-width: 0; min-height: 40px; padding: 4px 8px; }
+.tk-unknown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  background: #ece8e1;
+  border-radius: 12px;
+}
+.tk-unknown p { margin: 0; font-weight: 600; }
+.tk-dont { width: 100%; margin-top: 18px; }
+.tk-moves { display: flex; gap: 10px; }
+.tk-moves .btn { flex: 1 1 0; min-width: 0; padding-left: 12px; padding-right: 12px; }
+
+.tk-medal { font-size: 3.4rem; line-height: 1.2; margin: 6px 0 0; animation: pop 0.5s ease backwards; }
+.tk-stats { margin: 8px 0 0; font-weight: 600; }
+.tk-stat { white-space: nowrap; }
+.tk-keyline { margin: 8px 0 0; color: var(--muted); font-size: 0.9rem; }
+.tk-review ol { padding-left: 0; list-style: none; }
+.tk-ri summary { cursor: pointer; display: grid; gap: 2px; list-style: none; }
+.tk-ri summary::-webkit-details-marker { display: none; }
+.tk-ri details[open] summary { margin-bottom: 8px; }
+.tk-ri-head { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; color: var(--red); }
+.tk-ri-head > span:first-child::before { content: "▸ "; color: var(--muted); }
+.tk-ri details[open] .tk-ri-head > span:first-child::before { content: "▾ "; }
+.tk-ri-pts { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tk-ri.full .tk-ri-pts { color: var(--ok); }
+.tk-ri.part .tk-ri-pts { color: #9a6a00; }
+.tk-ri.zero .tk-ri-pts, .tk-ri.blank .tk-ri-pts, .tk-ri.unknown .tk-ri-pts { color: var(--bad); }
+.tk-ri.full { border-color: #b9dcbb; }
+.tk-ri-text { font-weight: 600; }
+.review .tk-figures.small { justify-content: flex-start; margin: 4px 0 8px; }
+.review .tk-figures.small .tk-figure { flex: none; }
+.review .tk-figures.small img { float: none; margin: 0; width: 88px; height: 88px; object-fit: cover; object-position: top; }
+.review .tk-table { margin: 6px 0; }
+.review .tk-table td, .review .tk-table th { font-size: 0.9rem; }
+.review .ritems .mark-badge { display: inline-grid; vertical-align: middle; width: 26px; height: 26px; font-size: 0.8rem; }
+.tk-typo { color: #9a6a00; }
+.tk-dim { color: var(--muted); }
+.tk-src { color: var(--muted); font-size: 0.8rem; margin: 6px 0 0 !important; }
+
 @media (max-width: 560px) {
   body { font-size: 17px; }
   .card { padding: 16px; }
@@ -802,6 +948,25 @@ button.mark:disabled { cursor: default; }
   .chip-btn { padding: 8px 12px; }
   .timeline-jump .chip-btn { min-width: 0; padding: 6px 9px; }
   .timeline-item { grid-template-columns: 5.6em 1fr; gap: 8px; padding: 6px 8px; font-size: 0.95rem; }
+  .tk-nav { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .tk-dot { font-size: 0.85rem; }
+  /* Табела са такмичења: на телефону је сваки ред картица, а уз ћелију пише наслов колоне. */
+  .tk-table, .tk-table tbody, .tk-table tr { display: block; }
+  .tk-table thead { display: none; }
+  .tk-table tr { padding: 6px 0; border-bottom: 2px solid var(--line); }
+  .tk-table tr:last-child { border-bottom: 0; }
+  .fill-table.tk-table td {
+    display: grid;
+    grid-template-columns: 38% minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border: 0;
+  }
+  .tk-table td::before { content: attr(data-label); font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  .fill-table.tk-table td:first-child { font-weight: 700; }
+  .fill-table.tk-table td:not([data-label]) { display: block; }
+  .tk-table td:not([data-label])::before { content: none; }
 }
 
 /* На најужим телефонима карта је широка само око 240 пиксела, па су слова мања да се не додирују. */

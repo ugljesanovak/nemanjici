@@ -12,8 +12,11 @@
   const Tasks = window.Tasks;
   const Scores = window.Scores;
   const Dvoboj = window.Dvoboj;
+  const Takmicenje = window.Takmicenje;
   const pts = (n) => `${n} ${Tasks.pointsWord(n)}`;
-  const SCORE_KEYS = { main: 'nemanjici-scores', bonus: 'nemanjici-bonus-scores', duel: 'nemanjici-duel-scores' };
+  const SCORE_KEYS = {
+    main: 'nemanjici-scores', bonus: 'nemanjici-bonus-scores', duel: 'nemanjici-duel-scores', takmicenje: 'nemanjici-takmicenje-scores'
+  };
   const PLAYER_KEY = 'nemanjici-player';
   const DUELS_KEY = 'nemanjici-duels';
   const DUEL_API = 'api/dvoboj';
@@ -96,7 +99,23 @@
     }
   }
 
-  const readScores = (mode) => (mode === 'duel' ? Dvoboj.parseScores : Scores.parseScores)(load(SCORE_KEYS[mode]));
+  // Тестови са такмичења немају исти највећи број поена и време им није ограничено, па се
+  // резултати пореде по уделу освојених поена; уз резултат се памте место и година кључа.
+  const contestEntry = (x) => ({
+    place: [1, 2, 3].includes(x.place) ? x.place : 0,
+    year: Number.isInteger(x.year) && Object.prototype.hasOwnProperty.call(Takmicenje.YEARS, x.year) ? x.year : null
+  });
+  const PLACE_NAMES = ['', 'I', 'II', 'III'];
+  const MEDALS = ['', '🥇', '🥈', '🥉'];
+  const placeLine = (x) => (x.place ? `${MEDALS[x.place]} ${PLACE_NAMES[x.place]} место` : 'без пласмана')
+    + (x.year ? ` · кључ ${x.year}.` : '');
+
+  function readScores(mode) {
+    const json = load(SCORE_KEYS[mode]);
+    if (mode === 'duel') return Dvoboj.parseScores(json);
+    if (mode === 'takmicenje') return Scores.parseScores(json, contestEntry, { limit: Infinity, compare: Scores.compareShare });
+    return Scores.parseScores(json);
+  }
 
   function writeScores(mode, table) {
     const key = SCORE_KEYS[mode];
@@ -134,7 +153,8 @@
         avatarNode(x.avatar),
         el('span', { class: 'who' }, playerName(x.name),
           el('small', null, new Date(x.date).toLocaleDateString('sr-Cyrl')),
-          x.code ? el('small', { class: 'rival' }, rivalLine(x)) : null),
+          x.code ? el('small', { class: 'rival' }, rivalLine(x)) : null,
+          x.place !== undefined ? el('small', { class: 'rival' }, placeLine(x)) : null),
         el('span', { class: 'pts' }, `${x.points}/${x.max}`),
         el('span', { class: 'time', title: x.timeUp ? 'Време је истекло' : null },
           `${x.timeUp ? '⏰' : '⏱'} ${Scores.formatTime(x.ms)}`))));
@@ -142,17 +162,20 @@
 
   // ---------- Навигација ----------
 
-  const SCREENS = ['home', 'quiz', 'end', 'learn', 'vremeplov', 'credits', 'scores', 'profile', 'duel'];
+  const SCREENS = ['home', 'quiz', 'end', 'learn', 'vremeplov', 'credits', 'scores', 'profile', 'duel', 'tk-start', 'tk', 'tk-end'];
   let current = 'home';
 
   function show(name) {
     // Игра напуштена пре краја (дугметом „назад“ или „прекини“) се не бележи,
     // а започет двобој може да се настави док не истекне време.
     if (name !== 'quiz') stopTimer();
+    // Започет тест са такмичења се чува, а време му стоји док се не врати на њега.
+    if (name !== 'tk') pauseContest();
     SCREENS.forEach((s) => $('screen-' + s).classList.toggle('active', s === name));
     current = name;
     if (name === 'home') renderHome();
     if (name === 'duel') renderDuels();
+    if (name === 'tk-start') renderContestStart();
     window.scrollTo(0, 0);
   }
 
@@ -174,7 +197,7 @@
     const s = e.state && e.state.screen;
     // Двобој у коме је одговорено на сва питања бележи се и кад се изађе дугметом „назад“.
     if (current === 'quiz' && state.duel && gameDone()) return endGame();
-    show(['learn', 'vremeplov', 'credits', 'scores', 'profile', 'duel'].includes(s) ? s : 'home');
+    show(['learn', 'vremeplov', 'credits', 'scores', 'profile', 'duel', 'tk-start'].includes(s) ? s : 'home');
   });
 
   function renderHome() {
@@ -818,6 +841,475 @@
     if (n >= 1 && n <= q.options.length) submit(q.options[n - 1]);
   });
 
+  // ---------- Такмичење ----------
+
+  const CONTEST_KEY = 'nemanjici-takmicenje-test';
+  const OPTION_KEYS = 'абвгдђежзи';
+
+  // Задаци се спремају кад први пут затребају. Неисправан запис се прескаче, да због једног
+  // задатка не стане цела игра (tests/takmicenje.test.js проверава да таквих нема).
+  let contestBank = null;
+  function contestTasks() {
+    if (!contestBank) {
+      contestBank = new Map();
+      (window.TAKMICENJE_ZADACI || []).forEach((raw) => {
+        try {
+          contestBank.set(raw.id, Object.assign(Takmicenje.instance(raw), { raw }));
+        } catch (error) {
+          console.error('Неисправан задатак за такмичење:', error);
+        }
+      });
+    }
+    return contestBank;
+  }
+
+  // test: { year, tasks: [{ id, seed }], answers, unknown, seen, index, ms, started }, као у Takmicenje.parseSaved;
+  // items: задаци теста; since: од када тече време (0 кад време стоји).
+  const tk = { test: null, items: [], since: 0, timer: null, savedAt: 0, result: null };
+
+  const contestElapsed = () => (tk.test ? tk.test.ms + (tk.since ? Date.now() - tk.since : 0) : 0);
+  const savedContest = () => tk.test || Takmicenje.parseSaved(load(CONTEST_KEY), new Set(contestTasks().keys()));
+
+  function saveContest() {
+    if (!tk.test) return;
+    tk.savedAt = Date.now();
+    save(CONTEST_KEY, JSON.stringify(Object.assign({}, tk.test, { ms: contestElapsed() })));
+  }
+
+  function renderContestTime() {
+    $('tk-timer').textContent = `⏱ ${Scores.formatTime(contestElapsed())}`;
+  }
+
+  // Време тече само док је тест на екрану, а успут се чува, ако се прегледач изненада затвори.
+  function runContest() {
+    if (!tk.test || tk.since || current !== 'tk' || document.visibilityState === 'hidden') return;
+    tk.since = Date.now();
+    clearInterval(tk.timer);
+    tk.timer = setInterval(() => {
+      renderContestTime();
+      if (Date.now() - tk.savedAt >= 10 * 1000) saveContest();
+    }, 1000);
+    renderContestTime();
+  }
+
+  function pauseContest() {
+    clearInterval(tk.timer);
+    tk.timer = null;
+    if (!tk.test || !tk.since) return;
+    tk.test.ms = contestElapsed();
+    tk.since = 0;
+    saveContest();
+  }
+
+  const hasAnswer = (answers) => Object.values(answers).some((v) => !Takmicenje.isEmpty(v));
+
+  function renderContestStart() {
+    const saved = savedContest();
+    $('tk-saved').hidden = !saved;
+    $('tk-resume').hidden = !saved;
+    $('tk-new').textContent = saved ? '🆕 Почни нови тест' : '▶ Почни тест';
+    $('tk-new').className = saved ? 'btn btn-secondary' : 'btn btn-contest btn-big';
+    if (saved) {
+      const done = saved.answers.filter((a, i) => saved.unknown[i] || hasAnswer(a)).length;
+      $('tk-saved').textContent = `📝 Имаш започет тест: одговорено је на ${done} од ${saved.tasks.length} задатака, `
+        + `а време је ⏱ ${Scores.formatTime(saved.ms)}.`;
+    }
+  }
+
+  function openContestTest(test) {
+    const bank = contestTasks();
+    tk.test = test;
+    tk.items = test.tasks.map(({ id, seed }) => Takmicenje.instance(bank.get(id).raw, seed));
+    tk.since = 0;
+    tk.items.forEach((t) => t.images.forEach((key) => { new Image().src = imgSrc(key); }));
+    go('tk');
+    renderContestTask();
+    runContest();
+  }
+
+  function newContest() {
+    if (savedContest() && !window.confirm('Започети тест ће бити обрисан. Да ли желиш да почнеш нови тест?')) return;
+    let plan;
+    try {
+      plan = Takmicenje.compose(Array.from(contestTasks().values()));
+    } catch (error) {
+      console.error('Тест не може да се састави:', error);
+      window.alert('Тест не може да се састави јер нема довољно исправних задатака.');
+      return;
+    }
+    const none = () => plan.tasks.map(() => false);
+    openContestTest({
+      year: plan.year, tasks: plan.tasks, answers: plan.tasks.map(() => ({})), unknown: none(), seen: none(),
+      index: 0, ms: 0, started: Date.now()
+    });
+    saveContest();
+  }
+
+  function resumeContest() {
+    const saved = savedContest();
+    if (saved) openContestTest(saved);
+    else renderContestStart();
+  }
+
+  function goToTask(i) {
+    if (!tk.test || i < 0 || i >= tk.items.length) return;
+    tk.test.index = i;
+    renderContestTask();
+    saveContest();
+  }
+
+  const taskStatus = (i) => (tk.test.unknown[i] ? 'unknown' : Takmicenje.filled(tk.items[i], tk.test.answers[i]));
+  const STATUS_TEXT = { empty: 'без одговора', partial: 'делимично урађен', full: 'урађен', unknown: 'не знам' };
+
+  // Бројеви задатака: боја показује шта је урађено, а испрекидан оквир задатак који је прескочен.
+  function renderContestNav() {
+    const at = tk.test.index;
+    $('tk-nav').replaceChildren(...tk.items.map((t, i) => {
+      const status = taskStatus(i);
+      const skipped = status === 'empty' && tk.test.seen[i] && i !== at;
+      return el('button', {
+        class: ['tk-dot', status, skipped && 'skipped', i === at && 'current'].filter(Boolean).join(' '),
+        type: 'button',
+        'aria-label': `Задатак ${i + 1}: ${skipped ? 'прескочен' : STATUS_TEXT[status]}`,
+        'aria-current': i === at ? 'step' : null,
+        onclick: () => goToTask(i)
+      }, String(i + 1));
+    }));
+  }
+
+  const fieldByKey = (t, key) => t.fields.find((f) => f.key === key);
+
+  // Табела са такмичења; `cellNode(f)` је садржај поља (за упис или у прегледу). На телефону
+  // се сваки ред приказује као картица у којој уз сваку ћелију пише наслов њене колоне.
+  function contestTable(t, cellNode) {
+    return el('div', { class: 'table-wrap' }, el('table', { class: 'fill-table tk-table' },
+      el('thead', null, el('tr', null, t.columns.map((c) => el('th', { scope: 'col' }, hyph(c))))),
+      el('tbody', null, t.rows.map((row) => el('tr', null, row.map((cell, c) =>
+        el('td', { 'data-label': t.columns[c] || null }, cell.field ? cellNode(fieldByKey(t, cell.field)) : hyph(cell.text))))))));
+  }
+
+  function focusNext(input) {
+    const all = Array.from($('tk-body').querySelectorAll('input, textarea'));
+    const next = all[all.indexOf(input) + 1];
+    if (next) next.focus();
+    else input.blur();
+  }
+
+  // Поље за одговор у тесту; сваки упис се одмах чува.
+  function contestControl(t, f, answers) {
+    const changed = () => {
+      saveContest();
+      renderContestNav();
+    };
+    if (f.type === 'one' || f.type === 'many') {
+      const picked = () => new Set(f.type === 'one' ? [answers[f.key]] : answers[f.key] || []);
+      const pick = (o) => {
+        if (f.type === 'one') {
+          if (answers[f.key] === o) delete answers[f.key];
+          else answers[f.key] = o;
+        } else {
+          const set = picked();
+          if (set.has(o)) set.delete(o);
+          else set.add(o);
+          answers[f.key] = f.options.filter((x) => set.has(x));
+        }
+        paint();
+        changed();
+      };
+      const choice = t.kind === 'choice';
+      const buttons = f.options.map((o, j) => el('button', {
+        class: f.type === 'many' ? 'option box' : choice ? 'option' : 'seg-btn',
+        type: 'button',
+        onclick: () => pick(o)
+      },
+      f.type === 'many' ? el('span', { class: 'tick', 'aria-hidden': 'true' }) : null,
+      choice ? el('span', { class: 'key', 'aria-hidden': 'true' }, OPTION_KEYS[j]) : null,
+      f.type === 'many' || choice ? el('span', null, o) : o));
+      const paint = () => {
+        const set = picked();
+        buttons.forEach((b, j) => {
+          b.classList.toggle('on', set.has(f.options[j]));
+          b.setAttribute('aria-pressed', String(set.has(f.options[j])));
+        });
+      };
+      paint();
+      return f.type === 'many' || choice
+        ? el('div', { class: 'options long tk-options' }, buttons)
+        : el('div', { class: 'seg', role: 'group', 'aria-label': f.label || 'Избор' }, buttons);
+    }
+    // Бројеви испред појмова уписују се на нумеричкој тастатури, а године и векови на обичној,
+    // да би могао да се упише и римски број.
+    const small = ['order', 'match', 'map'].includes(t.kind);
+    const attrs = {
+      class: 'tk-in' + (small ? ' small' : ''),
+      'aria-label': small ? null : f.label || 'Одговор',
+      autocomplete: 'off',
+      autocorrect: 'off',
+      spellcheck: 'false',
+      inputmode: small ? 'numeric' : null,
+      maxlength: small ? '2' : '300',
+      enterkeyhint: 'next',
+      oninput: (e) => {
+        answers[f.key] = e.target.value;
+        changed();
+      },
+      onkeydown: (e) => {
+        if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+        e.preventDefault();
+        focusNext(e.target);
+      }
+    };
+    if (f.type === 'list') {
+      return el('textarea', Object.assign(attrs, { rows: '2', placeholder: 'одвоји зарезом' }), answers[f.key] || '');
+    }
+    return el('input', Object.assign(attrs, { type: 'text', value: answers[f.key] || null }));
+  }
+
+  // Нумерисани појмови (повезивање и карта) и понуђени појмови за упис.
+  function contestLegend(t) {
+    if (t.legend) {
+      return el('ol', { class: 'tk-legend' }, t.legend.map((term, j) => el('li', null, el('b', null, `${j + 1}.`), ' ', term)));
+    }
+    if (t.offer) {
+      return el('div', { class: 'tk-offer' }, el('p', { class: 'bank-title' }, 'Понуђено:'),
+        el('ul', { class: 'tk-offer-list' }, t.offer.map((o) => el('li', null, o))));
+    }
+    return null;
+  }
+
+  function contestBody(t, answers, disabled) {
+    const control = (f) => contestControl(t, f, answers);
+    const isInput = (f) => f.type !== 'one' && f.type !== 'many';
+    let body;
+    if (t.kind === 'table') {
+      body = contestTable(t, control);
+    } else if (t.kind === 'choice' || t.kind === 'multi') {
+      body = control(t.fields[0]);
+    } else if (t.kind === 'tf') {
+      const short = t.fields.every((f) => f.options.every((o) => o.length <= 3));
+      body = el('div', { class: 'grid-task' + (short ? ' compact' : '') }, t.fields.map((f) =>
+        el('div', { class: 'grid-row' }, el('div', { class: 'grid-label' }, f.label), control(f))));
+    } else if (t.kind === 'map') {
+      body = el('div', { class: 'tk-letters' }, t.fields.map((f, k) => el('label', { class: 'tk-letter' },
+        el('span', { class: 'mark-badge' + (t.map.marks[k].area ? ' area' : '') }, f.label), control(f))));
+    } else if (t.kind === 'order' || t.kind === 'match') {
+      body = el('div', { class: 'tk-ranks' }, t.fields.map((f) => el('label', { class: 'tk-rank' }, control(f), el('span', null, f.label))));
+    } else {
+      body = el('div', { class: 'tk-fields' }, t.fields.map((f) => el(isInput(f) ? 'label' : 'div', { class: 'tk-field' },
+        f.label ? el('span', { class: 'tk-label' }, f.label) : null, control(f))));
+    }
+    return el('fieldset', { class: 'tk-set', disabled }, contestLegend(t), body);
+  }
+
+  function contestFigures(t) {
+    const many = t.images.length > 1;
+    return t.images.map((key, k) => el('figure', { class: 'tk-figure' },
+      el('img', { src: imgSrc(key), alt: many ? `Слика ${k + 1}` : 'Слика уз задатак' }),
+      el('figcaption', { class: 'credit' }, many ? el('strong', null, `${k + 1}. `) : null, credit(key, false))));
+  }
+
+  function renderContestTask(keepScroll) {
+    const i = tk.test.index;
+    const t = tk.items[i];
+    const unknown = tk.test.unknown[i];
+    const last = i + 1 === tk.items.length;
+    tk.test.seen[i] = true;
+
+    $('tk-number').textContent = `Задатак ${i + 1}/${tk.items.length}`;
+    renderContestTime();
+    renderContestNav();
+    $('tk-chip').textContent = `${i + 1}. задатак · ${pts(t.points)}`;
+    $('tk-source').textContent = `са такмичења ${t.year}.`;
+
+    const figures = $('tk-images');
+    figures.hidden = !t.images.length;
+    figures.replaceChildren(...contestFigures(t));
+
+    const mapBox = $('tk-map');
+    const map = t.map ? buildMap(t, false) : null;
+    mapBox.hidden = !map;
+    mapBox.replaceChildren(...(map ? [map.node] : []));
+
+    $('tk-text').textContent = t.text;
+    $('tk-rule').textContent = `Бодовање: ${t.rule}.`;
+    $('tk-body').replaceChildren(contestBody(t, tk.test.answers[i], unknown));
+    $('tk-unknown').hidden = !unknown;
+    $('tk-dont-know').hidden = unknown;
+    $('tk-prev').disabled = i === 0;
+    $('tk-next').textContent = last ? '📝 Предај тест' : 'Следећи →';
+    $('tk-submit').hidden = last;
+    if (!keepScroll) window.scrollTo(0, 0);
+  }
+
+  // „Не знам“ брише уписане одговоре у задатку и прелази на следећи.
+  function markUnknown() {
+    const i = tk.test.index;
+    if (hasAnswer(tk.test.answers[i])
+      && !window.confirm('Уписани одговори у овом задатку биће обрисани. Да ли желиш да наставиш?')) return;
+    tk.test.answers[i] = {};
+    tk.test.unknown[i] = true;
+    if (i + 1 < tk.items.length) return goToTask(i + 1);
+    renderContestTask(true);
+    saveContest();
+  }
+
+  function answerAnyway() {
+    tk.test.unknown[tk.test.index] = false;
+    renderContestTask(true);
+    saveContest();
+  }
+
+  function submitContest() {
+    const empty = [];
+    const partial = [];
+    tk.items.forEach((t, i) => {
+      const status = taskStatus(i);
+      if (status === 'empty') empty.push(i + 1);
+      if (status === 'partial') partial.push(i + 1);
+    });
+    const lines = [];
+    if (empty.length) lines.push(`Задаци без одговора: ${empty.join(', ')}.`);
+    if (partial.length) lines.push(`Делимично урађени задаци: ${partial.join(', ')}.`);
+    lines.push(lines.length ? 'Да ли ипак предајеш тест?' : 'Да ли предајеш тест? После тога одговори не могу да се мењају.');
+    if (window.confirm(lines.join('\n'))) finishContest();
+  }
+
+  function finishContest() {
+    pauseContest();
+    const test = tk.test;
+    const results = tk.items.map((t, i) => Takmicenje.grade(t, test.unknown[i] ? {} : test.answers[i]));
+    const points = results.reduce((s, r) => s + r.points, 0);
+    const entry = {
+      name: player.name,
+      avatar: player.avatar,
+      points,
+      max: results.reduce((s, r) => s + r.max, 0),
+      ms: test.ms,
+      date: Date.now(),
+      place: Takmicenje.place(points, test.year),
+      year: test.year
+    };
+    tk.result = { test, items: tk.items, results, entry };
+    tk.test = null;
+    try {
+      localStorage.removeItem(CONTEST_KEY);
+    } catch (e) { /* localStorage није доступан */ }
+    const saved = Scores.addScore(readScores('takmicenje'), entry, Scores.compareShare);
+    writeScores('takmicenje', saved.table);
+    go('tk-end');
+    renderContestEnd(saved.table, saved.rank);
+  }
+
+  const PLACE_WORDS = ['', 'прво', 'друго', 'треће'];
+
+  function renderContestEnd(table, rank) {
+    const { test, items, results, entry } = tk.result;
+    const places = Takmicenje.YEARS[test.year].places;
+    $('tk-medal').textContent = MEDALS[entry.place] || '📜';
+    $('tk-score').textContent = entry.points;
+    $('tk-max').textContent = entry.max;
+    $('tk-unit').textContent = Tasks.pointsWord(entry.max);
+    $('tk-place').textContent = entry.place
+      ? `Браво, ${PLACE_WORDS[entry.place]} место! 🎉`
+      : `Овај пут без пласмана: за III место требало је још ${pts(places[2] - entry.points)}. Погледај задатке испод и покушај поново!`;
+    $('tk-time').textContent = `⏱ Време: ${Scores.formatTime(entry.ms)}`;
+    const count = { full: 0, part: 0, zero: 0, blank: 0, unknown: 0 };
+    items.forEach((t, i) => { count[reviewStatus(t, results[i], test, i)]++; });
+    const stats = [
+      `✅ тачно ${count.full}`,
+      count.part ? `◐ делимично ${count.part}` : null,
+      count.zero ? `❌ нетачно ${count.zero}` : null,
+      count.blank ? `⬜ без одговора ${count.blank}` : null,
+      count.unknown ? `❓ не знам ${count.unknown}` : null
+    ].filter(Boolean);
+    $('tk-stats').replaceChildren(el('span', null, 'Задаци: ',
+      stats.map((s, k) => [k ? ' · ' : null, el('span', { class: 'tk-stat' }, s)])));
+    $('tk-key').textContent = `Кључ са такмичења ${test.year}. године: I место од ${places[0]}, II од ${places[1]}, `
+      + `III од ${pts(places[2])}.`;
+    $('tk-record').textContent = rank === 1 ? '🏅 Најбољи резултат до сада!'
+      : rank ? `🏅 Твој резултат је ${rank}. на табели најбољих!` : `Овај резултат није међу ${Scores.TOP} најбољих.`;
+    $('tk-board').replaceChildren(scoreTable(table, entry));
+    $('tk-review-list').replaceChildren(...items.map((t, i) => contestReview(t, i, results[i], test)));
+  }
+
+  function reviewStatus(t, r, test, i) {
+    if (test.unknown[i]) return 'unknown';
+    if (r.points === r.max) return 'full';
+    if (r.points > 0) return 'part';
+    return Takmicenje.filled(t, test.answers[i]) === 'empty' ? 'blank' : 'zero';
+  }
+
+  // Уписан одговор у прегледу; код повезивања и карте уз број пише и појам.
+  function answerText(t, value) {
+    if (Takmicenje.isEmpty(value)) return '';
+    const s = Array.isArray(value) ? value.join('; ') : String(value).trim();
+    const n = /^\d+$/.test(s) ? Number(s) : 0;
+    return t.legend && n >= 1 && n <= t.legend.length ? `${n} (${t.legend[n - 1]})` : s;
+  }
+
+  // Тачан одговор зелено са ✓, а погрешан прецртан и уз њега тачан.
+  function answerNode(t, f, value, check) {
+    const yours = answerText(t, value);
+    if (check.ok) {
+      return el('span', { class: 'tk-a' }, el('span', { class: 'right' }, `✓ ${yours}`),
+        check.typo ? el('small', { class: 'tk-typo' }, ` (мала грешка у слову – пише се: ${f.show})`) : null);
+    }
+    return el('span', { class: 'tk-a' }, yours ? el('span', { class: 'yours' }, yours) : '—', ' → ', el('span', { class: 'right' }, f.show));
+  }
+
+  function contestAnswers(t, answers, r) {
+    const node = (f) => answerNode(t, f, answers[f.key], r.fields[f.key]);
+    if (t.kind === 'table') return contestTable(t, node);
+    if (t.kind === 'choice') return el('p', { class: 'ra' }, node(t.fields[0]));
+    if (t.kind === 'multi') {
+      const f = t.fields[0];
+      const picked = new Set(answers[f.key] || []);
+      return el('ul', { class: 'ritems tk-multi' }, f.options.map((o) => {
+        const right = f.answers.includes(o);
+        if (picked.has(o)) return el('li', null, el('span', { class: right ? 'right' : 'yours' }, `${right ? '✓' : '✗'} ${o}`));
+        return el('li', { class: right ? null : 'tk-dim' }, right ? [el('span', { class: 'right' }, o), ' – требало је означити'] : o);
+      }));
+    }
+    return el('ul', { class: 'ritems' }, t.fields.map((f, k) => el('li', null,
+      t.kind === 'map' ? [el('span', { class: 'mark-badge' + (t.map.marks[k].area ? ' area' : '') }, f.label), ' ']
+        : f.label ? `${f.label}${/[.?!:…]$/.test(f.label) ? '' : ':'} ` : null,
+      node(f))));
+  }
+
+  const REVIEW_ICONS = { full: '✅', part: '◐', zero: '❌', blank: '⬜', unknown: '❓' };
+
+  function contestReview(t, i, r, test) {
+    const status = reviewStatus(t, r, test, i);
+    const answers = test.unknown[i] ? {} : test.answers[i];
+    let map = null;
+    if (t.map) {
+      map = buildMap(t, false);
+      if (t.kind === 'map') map.marks.forEach((m, k) => m.classList.add(r.fields[t.fields[k].key].ok ? 'ok' : 'bad'));
+    }
+    return el('li', { class: `tk-ri ${status}` }, el('details', { open: status !== 'full' },
+      el('summary', null,
+        el('span', { class: 'tk-ri-head' }, el('span', null, `${i + 1}. задатак`),
+          el('span', { class: 'tk-ri-pts' }, `${REVIEW_ICONS[status]} ${r.points}/${pts(r.max)}`)),
+        el('span', { class: 'tk-ri-text' }, t.text)),
+      t.images.length ? el('div', { class: 'tk-figures small' }, contestFigures(t)) : null,
+      map ? el('div', { class: 'review-map' }, map.node) : null,
+      status === 'unknown' ? el('p', { class: 'ra' }, '❓ Означено „Не знам“. Тачни одговори:')
+        : status === 'blank' ? el('p', { class: 'ra' }, 'Без одговора. Тачни одговори:') : null,
+      contestAnswers(t, answers, r),
+      el('p', { class: 'rs' }, `Бодовање: ${t.rule}.`),
+      t.note ? el('p', { class: 'rx' }, t.note) : null,
+      el('p', { class: 'tk-src' }, `${t.no}. задатак са такмичења ${t.year}. године`)));
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (current !== 'tk') return;
+    if (document.visibilityState === 'hidden') pauseContest();
+    else runContest();
+  });
+  window.addEventListener('pagehide', () => {
+    if (current === 'tk') pauseContest();
+  });
+
   // ---------- Упознај Немањиће ----------
 
   const children = (id) => Object.keys(P)
@@ -967,10 +1459,20 @@
 
   let board = 'main';
 
+  const BOARD_HINTS = {
+    takmicenje: 'Тестови са такмичења немају сви исти највећи број поена, па је боље место са већим делом освојених поена, '
+      + 'а кад је он исти – брже урађен тест. Резултати се чувају само на овом уређају.'
+  };
+  const BOARD_EMPTY = {
+    duel: 'Још нема резултата из двобоја. Изазови некога на ⚔️ двобој!',
+    takmicenje: 'Још нема резултата са такмичења. Реши први тест!'
+  };
+
   function renderBoard() {
     document.querySelectorAll('[data-board]').forEach((b) => b.classList.toggle('active', b.dataset.board === board));
-    $('scores-board').replaceChildren(scoreTable(readScores(board), null,
-      board === 'duel' ? 'Још нема резултата из двобоја. Изазови некога на ⚔️ двобој!' : null));
+    $('scores-hint').textContent = BOARD_HINTS[board]
+      || 'Боље је место са више поена, а кад је поена исто – брже урађена игра. Резултати се чувају само на овом уређају.';
+    $('scores-board').replaceChildren(scoreTable(readScores(board), null, BOARD_EMPTY[board]));
   }
 
   function openScores() {
@@ -1497,7 +1999,20 @@
     home: () => go('home'),
     quit: quitGame,
     next: nextQuestion,
-    check: checkAnswer
+    check: checkAnswer,
+    contest: () => go('tk-start'),
+    'tk-new': newContest,
+    'tk-resume': resumeContest,
+    'tk-scores': () => {
+      board = 'takmicenje';
+      openScores();
+    },
+    'tk-quit': () => go('home'),
+    'tk-prev': () => goToTask(tk.test.index - 1),
+    'tk-next': () => (tk.test.index + 1 < tk.items.length ? goToTask(tk.test.index + 1) : submitContest()),
+    'tk-unknown': markUnknown,
+    'tk-answer': answerAnyway,
+    'tk-submit': submitContest
   };
 
   document.addEventListener('click', (e) => {

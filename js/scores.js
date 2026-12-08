@@ -13,16 +13,25 @@
     return b.points - a.points || a.ms - b.ms || a.date - b.date;
   }
 
+  // Тестови са такмичења немају сви исти број поена, па се пореди удео освојених поена.
+  function compareShare(a, b) {
+    return b.points * a.max - a.points * b.max || a.ms - b.ms || a.date - b.date;
+  }
+
   // Нова табела (највише 10 резултата) и место новог резултата у њој (0 ако није ушао).
-  function addScore(table, entry) {
-    const next = table.concat(entry).sort(compare).slice(0, TOP);
+  function addScore(table, entry, cmp) {
+    const next = table.concat(entry).sort(cmp || compare).slice(0, TOP);
     return { table: next, rank: next.indexOf(entry) + 1 };
   }
 
-  // m:ss; одбројавање заокружује навише, да на почетку пише 15:00, а 0:00 тек кад време истекне.
+  const pad = (n) => String(n).padStart(2, '0');
+
+  // m:ss, а од сат времена h:mm:ss; одбројавање заокружује навише, да на почетку пише 15:00,
+  // а 0:00 тек кад време истекне.
   function formatTime(ms, up) {
     const s = Math.max(0, up ? Math.ceil(ms / 1000) : Math.floor(ms / 1000));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const m = Math.floor(s / 60);
+    return m < 60 ? `${m}:${pad(s % 60)}` : `${Math.floor(m / 60)}:${pad(m % 60)}:${pad(s % 60)}`;
   }
 
   const cleanName = (name) => (typeof name === 'string' ? name : '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
@@ -39,14 +48,17 @@
   }
 
   // Табела сачувана у прегледачу; неисправни уноси се прескачу.
-  // `extra(x)` враћа додатна поља уноса (нпр. противника у двобоју).
-  function parseScores(json, extra) {
+  // `extra(x)` враћа додатна поља уноса (нпр. противника у двобоју), а `opts` може да промени
+  // највише дозвољено време (`limit`; такмичење нема ограничење) и редослед (`compare`).
+  function parseScores(json, extra, opts) {
+    const o = opts || {};
+    const limit = o.limit === undefined ? TIME_LIMIT_MS : o.limit;
     const list = parseJson(json);
     if (!Array.isArray(list)) return [];
     return list
       .filter((x) => x && Number.isInteger(x.points) && x.points >= 0
         && Number.isInteger(x.max) && x.max >= x.points && x.max > 0
-        && Number.isFinite(x.ms) && x.ms >= 0 && x.ms <= TIME_LIMIT_MS && Number.isFinite(x.date))
+        && Number.isFinite(x.ms) && x.ms >= 0 && x.ms <= limit && Number.isFinite(x.date))
       .map((x) => Object.assign({
         name: cleanName(x.name),
         avatar: isAvatar(x.avatar) ? x.avatar : null,
@@ -56,7 +68,7 @@
         date: x.date,
         timeUp: x.timeUp === true
       }, extra ? extra(x) : null))
-      .sort(compare)
+      .sort(o.compare || compare)
       .slice(0, TOP);
   }
 
@@ -67,7 +79,7 @@
 
   const api = {
     TIME_LIMIT_MS, TOP, NAME_MAX, AVATAR_SIZE,
-    compare, addScore, formatTime, cleanName, isAvatar, parseScores, parsePlayer
+    compare, compareShare, addScore, formatTime, cleanName, isAvatar, parseScores, parsePlayer
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Scores = api;
