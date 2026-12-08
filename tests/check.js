@@ -1,4 +1,4 @@
-// Заједничке провере питања свих врста за тестове квиза о Немањићима и бонус рунде.
+// Заједничке провере питања свих врста за тестове обе игре („Немањићи“ и „Средњи век“).
 const assert = require('node:assert/strict');
 const Tasks = require('../js/tasks.js');
 const { MAPS } = require('../js/data.js');

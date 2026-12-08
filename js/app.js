@@ -17,6 +17,7 @@
   const PLAYER_KEY = 'nemanjici-player';
   const DUELS_KEY = 'nemanjici-duels';
   const DUEL_API = 'api/dvoboj';
+  // Игра „Средњи век“ је некада била бонус рунда, па у коду, сачуваним табелама и двобојима на серверу има назив 'bonus'.
   const MODE_LABELS = { main: '👑 Немањићи', bonus: '⭐ Средњи век' };
   // Ранији рекорди нису бележили време, па не могу да уђу у табелу и бришу се.
   const OLD_BEST_KEYS = ['nemanjici-best', 'nemanjici-bonus-best', 'nemanjici-best-points', 'nemanjici-bonus-best-points'];
@@ -580,7 +581,7 @@
     state.answered = false;
     state.view = null;
 
-    $('q-number').textContent = `${state.duel ? '⚔️ ' : ''}${state.mode === 'bonus' ? '⭐ Бонус' : 'Питање'} ${state.index + 1}/${total}`;
+    $('q-number').textContent = `${state.duel ? '⚔️ ' : ''}Питање ${state.index + 1}/${total}`;
     $('q-score').textContent = `⭐ ${state.points} / ${Tasks.ROUND_POINTS}`;
     $('q-progress').style.width = `${(state.index / total) * 100}%`;
 
@@ -710,8 +711,8 @@
     if (pct === 1) return '🏆 Савршено! Такмичење може да почне!';
     if (pct >= 0.8) return '🎉 Одлично! Средњи век ти добро иде!';
     if (pct >= 0.6) return '👏 Врло добро! Још мало вежбе и биће савршено.';
-    if (pct >= 0.4) return '🙂 Добро је! Прочитај објашњења испод и пробај нову рунду.';
-    return '💪 Не одустај! Свака нова рунда доноси нова питања.';
+    if (pct >= 0.4) return '🙂 Добро је! Прочитај објашњења испод и играј поново.';
+    return '💪 Не одустај! Свака нова игра доноси нова питања.';
   }
 
   // Шта је требало одговорити: код задатака са више делова само делови који нису били тачни.
@@ -756,8 +757,7 @@
     const duel = state.duel;
     go('end');
 
-    $('end-title').textContent = state.timeUp ? '⏰ Време је истекло!' : duel ? '⚔️ Крај двобоја!'
-      : bonus ? 'Крај бонус рунде!' : 'Крај игре!';
+    $('end-title').textContent = state.timeUp ? '⏰ Време је истекло!' : duel ? '⚔️ Крај двобоја!' : 'Крај игре!';
     $('end-menu-main').hidden = bonus || !!duel;
     $('end-menu-bonus').hidden = !bonus || !!duel;
     $('end-menu-duel').hidden = !duel;

@@ -82,7 +82,6 @@ h1, h2, h3 { line-height: 1.2; }
   box-shadow: 0 3px 0 #9c7520;
 }
 .btn-bonus:hover { background: linear-gradient(135deg, #f9e29a, #d6a93c); }
-.bonus-hint { margin: -4px 0 4px; max-width: 360px; text-align: center; color: var(--muted); font-size: 0.9rem; }
 [hidden] { display: none !important; }
 
 .btn-icon {
@@ -107,6 +106,11 @@ h1, h2, h3 { line-height: 1.2; }
   margin: 24px 0;
 }
 .menu .btn { min-width: 260px; }
+.menu-label { margin: 0; color: var(--muted); font-weight: 600; }
+/* Две игре једна поред друге (на телефону једна испод друге). */
+.games { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; }
+.games .btn { flex: 1 1 240px; }
+.games .btn small { display: block; font-size: 0.7em; font-weight: 400; }
 
 /* Почетна */
 .hero { text-align: center; padding: 24px 0 4px; }

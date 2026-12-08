@@ -24,22 +24,28 @@
       </div>
       <button id="player-card" class="player-card" type="button" data-action="profile"></button>
       <div class="card intro">
-        <p>Ко је наследио Стефана Немању? Чија је задужбина Грачаница?
-          Истражи породично стабло Немањића, препознај владаре на фрескама и пронађи њихове манастире на карти.</p>
-        <p>Повежи појмове, попуни табелу, постави догађаје на ленту времена,
+        <p>Ко је наследио Стефана Немању? Који цар је подигао Аја Софију? Изабери игру.
+          У игри <strong>👑 Немањићи</strong> истражи породично стабло Немањића, препознај владаре на фрескама
+          и пронађи њихове манастире на карти. У игри <strong>⭐ Средњи век</strong> упознај Византију,
+          сеобе Словена, крсташке ратове и живот у градовима.</p>
+        <p>У обе игре повежи појмове, попуни табелу, постави догађаје на ленту времена,
           означи тачно или нетачно, а понекад упиши годину или век. Сваки тачан део задатка
           доноси 1 поен: табела са шест поља вреди 6 поена, а питање са једним одговором 1 поен.
           Зато број питања може да се мења, али у свакој партији можеш да освојиш <strong>30 поена</strong>.</p>
         <p>За игру имаш <strong>15 минута</strong>. Ако време истекне, рачунају се поени освојени до тада.
           На табели најбољих боље је место са више поена, а кад је поена исто – брже урађена игра.</p>
         <p>У <strong>🕰️ Времеплову</strong> погледај шта се у свету догађало док су Немањићи владали Србијом.
-          После игре чекају те и <strong>бонус питања о средњем веку</strong>.</p>
+          Године из њега долазе у питањима обе игре.</p>
         <p>У <strong>⚔️ Двобоју</strong> изазови друга или другарицу: обоје решавате исти тест, свако кад стигне,
           а на крају видите ко има бољи резултат.</p>
         <p id="offline-ready" class="offline-ready" hidden>✈️ Игра је сачувана на овом уређају и ради и без интернета.</p>
       </div>
       <div class="menu">
-        <button class="btn btn-primary btn-big" data-action="start">▶ Почни игру</button>
+        <p class="menu-label">▶ Изабери игру</p>
+        <div class="games">
+          <button class="btn btn-primary btn-big" data-action="start">👑 Немањићи<small>владари, стабло и задужбине</small></button>
+          <button class="btn btn-bonus btn-big" data-action="bonus">⭐ Средњи век<small>Византија, Словени, крсташи и градови</small></button>
+        </div>
         <button class="btn btn-secondary" data-action="duel">⚔️ Двобој<span id="duel-badge" class="badge duel-badge" hidden></span></button>
         <button class="btn btn-secondary" data-action="scores">🏆 Најбољи резултати</button>
         <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
@@ -97,15 +103,14 @@
       </div>
       <div id="end-menu-main" class="menu">
         <button class="btn btn-primary btn-big" data-action="start">🔄 Играј поново</button>
-        <button class="btn btn-bonus" data-action="bonus">⭐ Бонус питања: средњи век</button>
-        <p class="bonus-hint">Истражи и друге теме из средњег века: Византију, сеобе Словена, крсташке ратове и живот у градовима.</p>
+        <button class="btn btn-bonus" data-action="bonus">⭐ Играј: Средњи век</button>
         <button class="btn btn-secondary" data-action="learn">📜 Упознај Немањиће</button>
         <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
         <button class="btn btn-link" data-action="home">🏠 Почетна</button>
       </div>
       <div id="end-menu-bonus" class="menu" hidden>
-        <button class="btn btn-bonus btn-big" data-action="bonus">⭐ Још бонус питања</button>
-        <button class="btn btn-secondary" data-action="start">👑 Квиз о Немањићима</button>
+        <button class="btn btn-bonus btn-big" data-action="bonus">🔄 Играј поново</button>
+        <button class="btn btn-primary" data-action="start">👑 Играј: Немањићи</button>
         <button class="btn btn-secondary" data-action="timeline">🕰️ Времеплов</button>
         <button class="btn btn-link" data-action="home">🏠 Почетна</button>
       </div>
@@ -137,7 +142,7 @@
       <div id="tab-rulers" class="tab-panel"></div>
       <div id="tab-monasteries" class="tab-panel"></div>
       <div class="menu">
-        <button class="btn btn-primary" data-action="start">▶ Почни игру</button>
+        <button class="btn btn-primary" data-action="start">👑 Играј: Немањићи</button>
       </div>
     </section>
 
@@ -152,8 +157,9 @@
         Ове године долазе и у питањима!</p>
       <nav id="timeline-jump" class="chips timeline-jump" aria-label="Векови"></nav>
       <div id="timeline"></div>
-      <div class="menu">
-        <button class="btn btn-primary" data-action="start">▶ Почни игру</button>
+      <div class="menu games">
+        <button class="btn btn-primary" data-action="start">👑 Играј: Немањићи</button>
+        <button class="btn btn-bonus" data-action="bonus">⭐ Играј: Средњи век</button>
       </div>
     </section>
 
@@ -171,8 +177,9 @@
       <p class="hint">Боље је место са више поена, а кад је поена исто – брже урађена игра.
         Резултати се чувају само на овом уређају.</p>
       <div class="card"><div id="scores-board"></div></div>
-      <div class="menu">
-        <button class="btn btn-primary" data-action="start">▶ Почни игру</button>
+      <div class="menu games">
+        <button class="btn btn-primary" data-action="start">👑 Играј: Немањићи</button>
+        <button class="btn btn-bonus" data-action="bonus">⭐ Играј: Средњи век</button>
       </div>
     </section>
 
